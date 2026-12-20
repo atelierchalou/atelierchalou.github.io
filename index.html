@@ -263,9 +263,7 @@ textarea.field{resize:vertical;min-height:84px}
 <!-- Connexion par jeton -->
 <dialog id="loginDlg">
   <form class="card" id="loginForm">
-    <h2>Jeton d'accès</h2>
-    <p id="loginMsg">Le jeton permet d'ajouter et de supprimer des photos.</p>
-    <input class="field" id="tokenIn" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required>
+    <input class="field" aria-label="Jeton d'accès" id="tokenIn" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" required>
     <p class="err" id="loginErr"></p>
     <div class="row">
       <button class="link" type="button" id="loginCancel">Annuler</button>
@@ -715,7 +713,6 @@ function setAuth(t){
 }
 function askToken(msg){
   return new Promise(res=>{
-    $('#loginMsg').textContent=msg||"Le jeton permet d'ajouter et de supprimer des photos.";
     $('#tokenIn').value=''; $('#loginErr').textContent='';
     loginDlg.showModal();
     loginDlg.addEventListener('close',()=>res(!!token),{once:true});
