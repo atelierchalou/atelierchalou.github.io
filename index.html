@@ -25,6 +25,7 @@ button{cursor:pointer}
 /* En-tête */
 header{max-width:1200px;width:100%;margin:0 auto;padding:56px 28px 40px;display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
 h1{font:300 clamp(2.4rem,6vw,4rem)/1 var(--serif);margin:0;letter-spacing:.01em}
+.sub.script{font-family:'Caveat',cursive;font-weight:500;font-size:1.7rem;letter-spacing:.02em;text-transform:none;color:var(--text,#e9e4da);opacity:.85;margin-top:6px}
 .sub{margin:14px 0 0;font-size:.72rem;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
 .tools{display:flex;gap:10px;align-items:center;padding-top:6px}
 .icon{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center;color:var(--muted);transition:.25s}
@@ -71,8 +72,8 @@ main{flex:1;max-width:1200px;width:100%;margin:0 auto;padding:10px 28px 80px}
 .linkrow .field{flex:1;margin:0}
 .vph{width:64px;height:64px;border-radius:2px;background:#2a2723;color:var(--muted);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;display:grid;place-items:center;text-align:center}
 .brand{display:block;width:fit-content;margin:0 0 18px}
-.brand img{display:block;height:clamp(76px,13vw,128px);width:auto;max-width:100%;filter:invert(1);opacity:.94;transition:height .3s}
-.brand.small img{height:54px}
+.brand img{display:block;height:clamp(44px,7vw,68px);width:auto;max-width:100%;filter:invert(1);opacity:.94;transition:height .3s}
+.brand.small img{height:36px}
 .sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .brand[hidden]{display:none}
 .back{display:inline-block;margin-bottom:22px;font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);text-decoration:none;transition:color .2s}
@@ -302,7 +303,7 @@ const CONFIG = {
   title:    "Atelier Chalou",
   logo:     "logo.png",
   signature: "signature.png",   // signature ajoutée en bas à droite des photos envoyées ("" = aucune)   // laissez "" pour afficher le titre en texte
-  subtitle: "Instants choisis",
+  subtitle: "le silence d'un instant",
   author:   "Atelier Chalou",
   contact:  "",   // e-mail affiché pour les demandes de retrait et sur le modèle d'autorisation
   // Détectés automatiquement sur xxx.github.io. À remplir seulement avec un nom de domaine personnalisé :
@@ -484,7 +485,7 @@ function renderGrid(){
   $('#empty').hidden = photos.length>0;
   $('#back').hidden = !view;
   $('#siteTitle').textContent = view || CONFIG.title;
-  $('#siteSub').textContent = view ? countLabel(vis) : CONFIG.subtitle;
+  $('#siteSub').textContent = view ? countLabel(vis) : CONFIG.subtitle; $('#siteSub').classList.toggle('script',!view);
   document.title = view ? `${view} — ${CONFIG.title}` : CONFIG.title;
   applyHead();
   view ? renderPhotos() : renderCovers();
@@ -799,7 +800,7 @@ $('#foot').replaceChildren(`© ${new Date().getFullYear()} ${CONFIG.author} — 
 
 /* ---------- Démarrage ---------- */
 (async function init(){
-  document.title=CONFIG.title; $('#siteTitle').textContent=CONFIG.title; $('#siteSub').textContent=CONFIG.subtitle;
+  document.title=CONFIG.title; $('#siteTitle').textContent=CONFIG.title; $('#siteSub').textContent=CONFIG.subtitle; $('#siteSub').classList.add('script');
   try{ const t=localStorage.getItem('ph_token'); if(t) setAuth(t); }catch{}
   [photos,comments]=await Promise.all([loadJson('photos.json',[]),loadComments()]);
   route();
