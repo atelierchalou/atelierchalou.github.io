@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#121211">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#121211; --bg2:#1a1917; --paper:#f7f5f0; --ink:#2a2723;
@@ -25,7 +25,7 @@ button{cursor:pointer}
 /* En-tête */
 header{max-width:1200px;width:100%;margin:0 auto;padding:56px 28px 40px;display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
 h1{font:300 clamp(2.4rem,6vw,4rem)/1 var(--serif);margin:0;letter-spacing:.01em}
-.sub.script{font-family:'Caveat',cursive;font-weight:500;font-size:1.7rem;letter-spacing:.02em;text-transform:none;color:var(--text,#e9e4da);opacity:.85;margin-top:6px}
+.sub.script{font-family:'Caveat',cursive;font-weight:400;font-size:1.7rem;letter-spacing:.02em;text-transform:none;color:var(--text,#e9e4da);opacity:.85;margin-top:6px}
 .sub{margin:14px 0 0;font-size:.72rem;letter-spacing:.28em;text-transform:uppercase;color:var(--muted)}
 .tools{display:flex;gap:10px;align-items:center;padding-top:6px}
 .icon{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:transparent;display:grid;place-items:center;color:var(--muted);transition:.25s}
@@ -81,6 +81,7 @@ main{flex:1;max-width:1200px;width:100%;margin:0 auto;padding:10px 28px 80px}
 .back[hidden]{display:none}
 .empty{text-align:center;color:var(--muted);padding:80px 0;font:italic 300 1.5rem var(--serif)}
 .empty small{display:block;margin-top:10px;font:400 .85rem var(--sans);font-style:normal}
+footer .tag{display:block;text-align:left;font:400 1.45rem/1 'Caveat',cursive;letter-spacing:.02em;text-transform:none;color:#8d877d;margin:0 0 22px}
 footer{text-align:center;padding:30px 20px 40px;font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;color:#6b665d;border-top:1px solid var(--line);margin:0 28px}
 
 /* Boîtes de dialogue */
@@ -303,7 +304,8 @@ const CONFIG = {
   title:    "Atelier Chalou",
   logo:     "logo.png",
   signature: "signature.png",   // signature ajoutée en bas à droite des photos envoyées ("" = aucune)   // laissez "" pour afficher le titre en texte
-  subtitle: "le silence d'un instant",
+  subtitle: "",
+  tagline:  "le silence d'un instant",   // écrit en bas à gauche de la page
   author:   "Atelier Chalou",
   contact:  "",   // e-mail affiché pour les demandes de retrait et sur le modèle d'autorisation
   // Détectés automatiquement sur xxx.github.io. À remplir seulement avec un nom de domaine personnalisé :
@@ -796,7 +798,7 @@ $('#rightsPrint').onclick=()=>window.print();
 $('#rightsCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#sheet').innerText); toast('Texte copié'); }catch{ toast('Copie impossible : utilisez Imprimer / PDF'); } };
 $('#rightsLink').onclick=e=>{ e.preventDefault(); openRights(); };
 rightsDlg.addEventListener('click',e=>{ if(e.target===rightsDlg) rightsDlg.close(); });
-$('#foot').replaceChildren(`© ${new Date().getFullYear()} ${CONFIG.author} — Tous droits réservés · `,(()=>{const b=el('button',{class:'flink',type:'button',text:"Droit à l'image"});b.onclick=openRights;return b;})());
+$('#foot').replaceChildren(...(CONFIG.tagline?[el('span',{class:'tag',text:CONFIG.tagline})]:[]),`© ${new Date().getFullYear()} ${CONFIG.author} — Tous droits réservés · `,(()=>{const b=el('button',{class:'flink',type:'button',text:"Droit à l'image"});b.onclick=openRights;return b;})());
 
 /* ---------- Démarrage ---------- */
 (async function init(){
