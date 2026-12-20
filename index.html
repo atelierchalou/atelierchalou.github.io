@@ -336,9 +336,10 @@ function detectRepo(){
 const repoInfo=detectRepo();
 const ref = CONFIG.branch ? {branch:CONFIG.branch} : {};
 const refQ = CONFIG.branch ? `?ref=${encodeURIComponent(CONFIG.branch)}` : '';
+const bust = () => `${refQ?'&':'?'}_=${Date.now()}`;
 function gh(path, opts={}){
   if(!repoInfo) throw new Error("Dépôt introuvable : renseignez owner et repo dans CONFIG.");
-  return fetch(`https://api.github.com/repos/${repoInfo.owner}/${repoInfo.repo}/${path}`, {
+  return fetch(`https://api.github.com/repos/${repoInfo.owner}/${repoInfo.repo}${path?'/'+path:''}`, {
     ...opts,
     headers:{Accept:'application/vnd.github+json', ...(token?{Authorization:`Bearer ${token}`}:{}), ...(opts.headers||{})}
   });
@@ -354,7 +355,7 @@ const toB64 = s => { const u=new TextEncoder().encode(s); let b=''; for(let i=0;
 
 async function updateJson(path, mutate, message){
   for(let i=0;i<3;i++){
-    const r=await gh(`contents/${path}${refQ}`,{cache:'no-store'});
+    const r=await gh(`contents/${path}${refQ}${bust()}`);
     let data=null, sha;
     if(r.ok){ const j=await r.json(); sha=j.sha; data=JSON.parse(fromB64(j.content)); }
     else if(r.status!==404) throw new Error(await errMsg(r));
@@ -372,7 +373,7 @@ async function putFile(path,b64,message){
 async function loadJson(name,fallback){
   try{
     if(token && repoInfo){
-      const r=await gh(`contents/${name}${refQ}`,{headers:{Accept:'application/vnd.github.raw+json'},cache:'no-store'});
+      const r=await gh(`contents/${name}${refQ}${bust()}`,{headers:{Accept:'application/vnd.github.raw+json'}});
       if(r.ok) return await r.json();
     }
     const r=await fetch(`${name}?v=${Date.now()}`);
