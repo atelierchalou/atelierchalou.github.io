@@ -135,6 +135,17 @@ textarea.field{resize:vertical;min-height:84px}
 .none{color:var(--muted);font-size:.88rem;font-style:italic}
 #cForm{margin-top:18px}
 #cForm .pill{width:100%}
+.mv{margin-top:auto;padding-top:18px;border-top:1px solid var(--line)}
+.mv label{display:block;font-size:.66rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.mv .field{margin-bottom:8px}
+.mv .row2{display:flex;gap:8px}
+.mv .row2 .pill{flex:1;padding:9px 6px}
+.mv[hidden]{display:none}
+.mv+.danger{margin-top:0}
+.rubdel{display:block;margin:30px auto 0;background:none;border:0;color:#8f6f68;font-size:.78rem}
+.rubdel:hover{color:#e08a7a}
+.rubdel[hidden]{display:none}
+.ph.vide{display:grid;place-items:center;background:#2a2723;color:#6b665d;font:300 3rem var(--serif)}
 .danger{margin-top:auto;padding-top:20px;background:none;border:0;color:#8f6f68;font-size:.78rem;text-align:left}
 .danger:hover{color:#e08a7a}
 
@@ -198,6 +209,7 @@ textarea.field{resize:vertical;min-height:84px}
     <p class="sub" id="siteSub"></p>
   </div>
   <div class="tools">
+    <button class="pill" id="rubBtn" hidden>+ Rubrique</button>
     <button class="pill" id="addBtn" hidden>+ Ajouter</button>
     <button class="icon" id="keyBtn" aria-label="Jeton d'accès" title="Jeton d'accès">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg>
@@ -208,6 +220,7 @@ textarea.field{resize:vertical;min-height:84px}
 <main>
   <div class="grid" id="grid"></div>
   <div class="empty" id="empty" hidden>Aucune photo pour le moment<small>Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.</small></div>
+  <button class="rubdel" id="rubDel" hidden>Supprimer cette rubrique vide</button>
   <noscript><p class="empty">Ce site nécessite JavaScript.</p></noscript>
 </main>
 
@@ -238,6 +251,11 @@ textarea.field{resize:vertical;min-height:84px}
       <p class="note">Les commentaires apparaissent après validation.</p>
     </form>
     </div>
+    <div class="mv" id="mv" hidden>
+      <label for="mvSel">Rubrique</label>
+      <select class="field" id="mvSel"></select>
+      <div class="row2"><button class="pill" type="button" id="mvMove">Déplacer</button><button class="pill" type="button" id="mvCopy">Copier</button></div>
+    </div>
     <button class="danger" id="delBtn" hidden>Supprimer cette photo</button>
   </aside>
 </dialog>
@@ -252,6 +270,20 @@ textarea.field{resize:vertical;min-height:84px}
     <div class="row">
       <button class="link" type="button" id="loginCancel">Annuler</button>
       <button class="pill" type="submit" id="loginOk">Valider</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Nouvelle rubrique -->
+<dialog id="rubDlg">
+  <form class="card" id="rubForm">
+    <h2>Nouvelle rubrique</h2>
+    <p>Elle apparaît sur la page d'accueil, même sans photo. Vous pourrez y ajouter, déplacer ou copier des photos ensuite.</p>
+    <input class="field" id="rubIn" placeholder="Nom de la rubrique (ex. Portraits)" maxlength="40" required>
+    <p class="err" id="rubErr"></p>
+    <div class="row">
+      <button class="link" type="button" id="rubCancel">Annuler</button>
+      <button class="pill" type="submit" id="rubOk">Créer</button>
     </div>
   </form>
 </dialog>
@@ -317,7 +349,7 @@ const CONFIG = {
 
 const $ = s => document.querySelector(s);
 const grid=$('#grid'), lb=$('#lb');
-let photos=[], comments={}, cur=-1, token=null, lastFocus=null, view=null, vis=[];
+let photos=[], rubs=[], comments={}, cur=-1, token=null, lastFocus=null, view=null, vis=[];
 const SB=!!(CONFIG.supabaseUrl&&CONFIG.supabaseKey);
 const sb=(path,opts={})=>fetch(`${CONFIG.supabaseUrl.replace(/\/$/,'')}/rest/v1/${path}`,{...opts,headers:{apikey:CONFIG.supabaseKey,Authorization:`Bearer ${CONFIG.supabaseKey}`,'Content-Type':'application/json',...(opts.headers||{})}});
 async function loadComments(){
@@ -468,8 +500,10 @@ function countLabel(list){
 function albums(){
   const m=new Map();
   photos.forEach(p=>{ const a=alb(p); if(!m.has(a)) m.set(a,[]); m.get(a).push(p); });
+  rubs.forEach(a=>{ if(!m.has(a)) m.set(a,[]); });   // rubriques vides
   return m;
 }
+const albumNames=()=>[...albums().keys()];
 let hasLogo=!!CONFIG.logo;
 function applyHead(){
   $('#brand').hidden=!hasLogo;
@@ -482,9 +516,13 @@ function applyHead(){
   bi.alt=CONFIG.title; bi.onerror=()=>{ hasLogo=false; applyHead(); }; bi.src=CONFIG.logo;
 })();
 function renderGrid(){
-  if(view && !photos.some(p=>alb(p)===view)){ view=null; if(location.hash) history.replaceState(null,'',location.pathname+location.search); }
+  if(view && !albums().has(view)){ view=null; if(location.hash) history.replaceState(null,'',location.pathname+location.search); }
   vis = view ? photos.filter(p=>alb(p)===view) : photos;
-  $('#empty').hidden = photos.length>0;
+  const nAlb=albums().size;
+  $('#empty').hidden = view ? vis.length>0 : nAlb>0;
+  $('#empty').firstChild.textContent = view ? 'Cette rubrique est vide' : 'Aucune photo pour le moment';
+  $('#empty small').textContent = view ? 'Ajoutez des photos avec « + Ajouter », ou déplacez-en depuis une autre rubrique.' : 'Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.';
+  $('#rubDel').hidden = !(token && view && vis.length===0);
   $('#back').hidden = !view;
   $('#siteTitle').textContent = view || CONFIG.title;
   $('#siteSub').textContent = view ? countLabel(vis) : CONFIG.subtitle; $('#siteSub').classList.toggle('script',!view);
@@ -499,8 +537,8 @@ function renderCovers(){
     const b=el('button',{class:'cover','aria-label':`Ouvrir l'album ${name}`},
       el('div',{class:'layer l1'}),el('div',{class:'layer l2'}),
       el('div',{class:'polaroid flat'},
-        phNode(p,'',true),
-        el('div',{class:'cap'},el('div',{},el('span',{class:'t',text:name}),el('span',{class:'d',text:countLabel(list)})))));
+        p?phNode(p,'',true):el('div',{class:'ph vide',text:'+'}),
+        el('div',{class:'cap'},el('div',{},el('span',{class:'t',text:name}),el('span',{class:'d',text:list.length?countLabel(list):'Rubrique vide'})))));
     b.style.setProperty('--r',rot(name)+'deg'); b.style.animationDelay=Math.min(i++,14)*55+'ms';
     b.onclick=()=>{ location.hash='#a/'+encodeURIComponent(name); };
     grid.append(b);
@@ -552,7 +590,7 @@ function openLb(i){
   $('#lbDate').textContent=fmtMonth(p.date);
   const d=$('#lbDesc'); d.textContent=p.desc||''; d.hidden=!p.desc;
   renderComments();
-  $('#delBtn').hidden=!token;
+  $('#delBtn').hidden=!token; fillMove(p);
   $('#prev').hidden=$('#next').hidden=vis.length<2;
   [1,-1].forEach(k=>{const q=vis[(cur+k+vis.length)%vis.length]; if(q&&!q.type) new Image().src=q.src;});
   if(!lb.open){ lastFocus=document.activeElement; lb.showModal(); document.body.style.overflow='hidden'; $('#lbClose').focus({preventScroll:true}); }
@@ -598,7 +636,8 @@ $('#delBtn').onclick=async()=>{
   const p=vis[cur];
   if(!confirm('Supprimer définitivement cette photo ?')) return;
   try{
-    for(const path of new Set([p.src,p.thumb].filter(x=>x&&!/^https?:/.test(x)))){
+    const used=new Set(); photos.filter(x=>x.id!==p.id).forEach(x=>{ if(x.src) used.add(x.src); if(x.thumb) used.add(x.thumb); });
+    for(const path of new Set([p.src,p.thumb].filter(x=>x&&!/^https?:/.test(x)&&!used.has(x)))){
       const r=await gh(`contents/${path}${refQ}`); if(!r.ok) continue;
       const {sha}=await r.json();
       await gh(`contents/${path}`,{method:'DELETE',body:JSON.stringify({message:`Supprime ${path}`,sha,...ref})});
@@ -608,12 +647,70 @@ $('#delBtn').onclick=async()=>{
   }catch(err){ toast(err.message); }
 };
 
+/* ---------- Rubriques vides, déplacer / copier ---------- */
+async function saveRubs(mutate,msg){
+  rubs=await updateJson('rubriques.json',d=>mutate(Array.isArray(d)?d:[]),msg);
+}
+const rubDlg=$('#rubDlg');
+$('#rubBtn').onclick=()=>{ $('#rubIn').value=''; $('#rubErr').textContent=''; rubDlg.showModal(); $('#rubIn').focus(); };
+$('#rubCancel').onclick=()=>rubDlg.close();
+$('#rubForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const name=$('#rubIn').value.trim().replace(/\s+/g,' ');
+  if(!name) return;
+  if(albumNames().some(a=>a.toLowerCase()===name.toLowerCase())){ $('#rubErr').textContent='Cette rubrique existe déjà.'; return; }
+  if(/[#\/]/.test(name)){ $('#rubErr').textContent='Évitez les caractères # et /.'; return; }
+  $('#rubOk').disabled=true;
+  try{
+    await saveRubs(d=>[...d,name],`Crée la rubrique ${name}`);
+    rubDlg.close(); toast('Rubrique créée'); location.hash='#a/'+encodeURIComponent(name); renderGrid();
+  }catch(err){ $('#rubErr').textContent=err.message; }
+  $('#rubOk').disabled=false;
+});
+$('#rubDel').onclick=async()=>{
+  if(!view || vis.length) return;
+  if(!confirm(`Supprimer la rubrique « ${view} » ?`)) return;
+  try{
+    await saveRubs(d=>d.filter(a=>a!==view),`Supprime la rubrique ${view}`);
+    location.hash=''; view=null; renderGrid(); toast('Rubrique supprimée');
+  }catch(err){ toast(err.message); }
+};
+function fillMove(p){
+  const box=$('#mv'); box.hidden=!token; if(!token) return;
+  const sel=$('#mvSel'), here=alb(p);
+  sel.replaceChildren(...albumNames().filter(a=>a!==here).map(a=>el('option',{value:a,text:a})));
+  box.hidden=!sel.options.length;
+}
+async function moveCopy(copy){
+  const p=vis[cur], to=$('#mvSel').value; if(!p||!to) return;
+  const from=alb(p), onlyOne=photos.filter(x=>alb(x)===from).length===1;
+  const btns=[$('#mvMove'),$('#mvCopy')]; btns.forEach(b=>b.disabled=true);
+  try{
+    // garder la rubrique d'origine si elle devient vide
+    if(!copy && onlyOne && !rubs.includes(from)) await saveRubs(d=>d.includes(from)?d:[...d,from],`Garde la rubrique ${from}`);
+    const newId=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    photos=await updateJson('photos.json',d=>{
+      d=d||[];
+      if(copy){ const o=d.find(x=>x.id===p.id); if(!o) return d; return [{...o,id:newId,album:to},...d]; }
+      return d.map(x=>x.id===p.id?{...x,album:to}:x);
+    },copy?`Copie vers ${to}`:`Déplace vers ${to}`);
+    // dans la rubrique d'arrivée, la rubrique vide déclarée n'a plus d'utilité mais reste sans effet
+    if(!copy) closeLb();
+    renderGrid();
+    toast(copy?`Copié dans « ${to} »`:`Déplacé dans « ${to} »`);
+    if(copy) fillMove(vis[cur]||p);
+  }catch(err){ toast(err.message); }
+  btns.forEach(b=>b.disabled=false);
+}
+$('#mvMove').onclick=()=>moveCopy(false);
+$('#mvCopy').onclick=()=>moveCopy(true);
+
 /* ---------- Jeton ---------- */
 const loginDlg=$('#loginDlg');
 function setAuth(t){
   token=t;
   try{ t?localStorage.setItem('ph_token',t):localStorage.removeItem('ph_token'); }catch{}
-  $('#addBtn').hidden=!t; $('#keyBtn').classList.toggle('on',!!t);
+  $('#addBtn').hidden=!t; $('#rubBtn').hidden=!t; $('#keyBtn').classList.toggle('on',!!t);
   $('#keyBtn').title=t?'Se déconnecter':"Jeton d'accès";
 }
 function askToken(msg){
@@ -625,8 +722,8 @@ function askToken(msg){
   });
 }
 $('#keyBtn').onclick=async()=>{
-  if(token){ setAuth(null); $('#delBtn').hidden=true; toast('Déconnecté'); return; }
-  if(await askToken()){ toast('Connecté'); photos=await loadJson('photos.json',photos); renderGrid(); }
+  if(token){ setAuth(null); $('#delBtn').hidden=true; $('#mv').hidden=true; renderGrid(); toast('Déconnecté'); return; }
+  if(await askToken()){ toast('Connecté'); photos=await loadJson('photos.json',photos); rubs=await loadJson('rubriques.json',rubs); renderGrid(); }
 };
 $('#loginCancel').onclick=()=>loginDlg.close();
 $('#loginForm').addEventListener('submit',async e=>{
@@ -804,7 +901,8 @@ $('#foot').replaceChildren(...(CONFIG.tagline?[el('span',{class:'tag',text:CONFI
 (async function init(){
   document.title=CONFIG.title; $('#siteTitle').textContent=CONFIG.title; $('#siteSub').textContent=CONFIG.subtitle; $('#siteSub').classList.add('script');
   try{ const t=localStorage.getItem('ph_token'); if(t) setAuth(t); }catch{}
-  [photos,comments]=await Promise.all([loadJson('photos.json',[]),loadComments()]);
+  [photos,comments,rubs]=await Promise.all([loadJson('photos.json',[]),loadComments(),loadJson('rubriques.json',[])]);
+  if(!Array.isArray(rubs)) rubs=[];
   route();
 })();
 </script>
