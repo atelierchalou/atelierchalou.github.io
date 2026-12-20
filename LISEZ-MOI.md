@@ -17,6 +17,10 @@ Sur le site, cliquez sur la clé en haut à droite, collez le jeton : « + Ajout
 Les photos sont réduites (2200 px) et les données GPS/EXIF supprimées avant l'envoi.
 Les ajouts apparaissent pour les visiteurs après ~1 minute.
 
+## Logo
+- `logo.png` (fond transparent) s'affiche en haut du site, en clair sur le fond sombre, et sur la carte avec le QR code.
+- Pour le changer, remplacez `logo.png` par un autre PNG à fond transparent (traits foncés) du même nom. Pour le retirer, mettez `logo: ""` dans `CONFIG`.
+
 ## 3. Albums
 - L'accueil affiche une couverture par album. À l'ajout, choisissez un album ou tapez un nouveau nom.
 - Dans `photos.json`, chaque photo a un champ `"album"` (sans lui : « Divers »).

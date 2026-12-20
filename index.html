@@ -70,6 +70,11 @@ main{flex:1;max-width:1200px;width:100%;margin:0 auto;padding:10px 28px 80px}
 .linkrow{display:flex;gap:8px;align-items:flex-start;margin-bottom:12px}
 .linkrow .field{flex:1;margin:0}
 .vph{width:64px;height:64px;border-radius:2px;background:#2a2723;color:var(--muted);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;display:grid;place-items:center;text-align:center}
+.brand{display:block;width:fit-content;margin:0 0 18px}
+.brand img{display:block;height:clamp(76px,13vw,128px);width:auto;max-width:100%;filter:invert(1);opacity:.94;transition:height .3s}
+.brand.small img{height:54px}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.brand[hidden]{display:none}
 .back{display:inline-block;margin-bottom:22px;font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);text-decoration:none;transition:color .2s}
 .back:hover{color:var(--gold)}
 .back[hidden]{display:none}
@@ -185,6 +190,7 @@ textarea.field{resize:vertical;min-height:84px}
 
 <header>
   <div>
+    <a class="brand" id="brand" href="#" aria-label="Accueil"><img id="brandImg" alt=""></a>
     <a class="back" id="back" href="#" hidden>← Tous les albums</a>
     <h1 id="siteTitle">Photographies</h1>
     <p class="sub" id="siteSub"></p>
@@ -260,6 +266,7 @@ textarea.field{resize:vertical;min-height:84px}
     </label>
     <div class="linkrow"><input class="field" id="vidUrl" placeholder="Ou coller un lien YouTube, Vimeo ou Dailymotion" autocomplete="off"><button class="pill" type="button" id="vidAdd">Ajouter</button></div>
     <div class="items" id="items"></div>
+    <label class="chk"><input type="checkbox" id="wmChk" checked><span>Ajouter ma signature « Chalou » en bas à droite des photos.</span></label>
     <label class="chk"><input type="checkbox" id="consent" required><span>Je confirme que les personnes reconnaissables ont donné leur accord (<a href="#" id="rightsLink">modèle d'autorisation</a>).</span></label>
     <p class="err" id="upErr"></p>
     <div class="status" id="upStatus"></div>
@@ -292,9 +299,11 @@ textarea.field{resize:vertical;min-height:84px}
 <script>
 /* ============ RÉGLAGES ============ */
 const CONFIG = {
-  title:    "Mes photographies",
+  title:    "Atelier Chalou",
+  logo:     "logo.png",
+  signature: "signature.png",   // signature ajoutée en bas à droite des photos envoyées ("" = aucune)   // laissez "" pour afficher le titre en texte
   subtitle: "Instants choisis",
-  author:   "Votre nom",
+  author:   "Atelier Chalou",
   contact:  "",   // e-mail affiché pour les demandes de retrait et sur le modèle d'autorisation
   // Détectés automatiquement sur xxx.github.io. À remplir seulement avec un nom de domaine personnalisé :
   owner: "", repo: "", branch: "",
@@ -458,6 +467,17 @@ function albums(){
   photos.forEach(p=>{ const a=alb(p); if(!m.has(a)) m.set(a,[]); m.get(a).push(p); });
   return m;
 }
+let hasLogo=!!CONFIG.logo;
+function applyHead(){
+  $('#brand').hidden=!hasLogo;
+  $('#brand').classList.toggle('small',!!view);
+  $('#siteTitle').classList.toggle('sr',hasLogo&&!view);
+}
+(function(){
+  const bi=$('#brandImg');
+  if(!CONFIG.logo){ hasLogo=false; return; }
+  bi.alt=CONFIG.title; bi.onerror=()=>{ hasLogo=false; applyHead(); }; bi.src=CONFIG.logo;
+})();
 function renderGrid(){
   if(view && !photos.some(p=>alb(p)===view)){ view=null; if(location.hash) history.replaceState(null,'',location.pathname+location.search); }
   vis = view ? photos.filter(p=>alb(p)===view) : photos;
@@ -466,6 +486,7 @@ function renderGrid(){
   $('#siteTitle').textContent = view || CONFIG.title;
   $('#siteSub').textContent = view ? countLabel(vis) : CONFIG.subtitle;
   document.title = view ? `${view} — ${CONFIG.title}` : CONFIG.title;
+  applyHead();
   view ? renderPhotos() : renderCovers();
 }
 function renderCovers(){
@@ -679,12 +700,24 @@ async function prepareVideo(file){
   const b64=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result.split(',')[1]); fr.onerror=()=>rej(new Error('Lecture du fichier impossible.')); fr.readAsDataURL(file); });
   return {thumb,b64};
 }
-async function prepare(file){
+let sigImg=null;
+async function loadSignature(){
+  if(!CONFIG.signature || !$('#wmChk').checked) return null;
+  if(sigImg) return sigImg;
+  sigImg=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error(`Signature introuvable (${CONFIG.signature}) : envoyez ce fichier dans le dépôt ou décochez l'option.`)); i.src=CONFIG.signature; });
+  return sigImg;
+}
+async function prepare(file,sig){
   const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
   const make=(max,q)=>{
     const s=Math.min(1,max/Math.max(bmp.width,bmp.height)), c=document.createElement('canvas');
     c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
     const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(bmp,0,0,c.width,c.height);
+    if(sig){                                    // signature en bas à droite, discrète
+      const w=Math.max(c.width,c.height*.6)*.15, h=w*sig.naturalHeight/sig.naturalWidth, m=Math.min(c.width,c.height)*.035;
+      x.save(); x.globalAlpha=.88; x.shadowColor='rgba(0,0,0,.5)'; x.shadowBlur=Math.max(2,w*.02); x.shadowOffsetY=Math.max(1,w*.006);
+      x.drawImage(sig,c.width-w-m,c.height-h-m,w,h); x.restore();
+    }
     return c.toDataURL('image/jpeg',q).split(',')[1];
   };
   return {full:make(2200,.86),thumb:make(800,.8)};
@@ -699,7 +732,7 @@ $('#upForm').addEventListener('submit',async e=>{
       const id=Date.now().toString(36)+i;
       const base={id,album:albumName,title:q.title.value.trim(),date:q.date.value,desc:q.desc.value.trim()||undefined};
       if(q.kind==='photo'){
-        const {full,thumb}=await prepare(q.file);
+        const {full,thumb}=await prepare(q.file,await loadSignature());
         await putFile(`photos/${id}.jpg`,full,'Ajoute une photo');
         await putFile(`thumbs/${id}.jpg`,thumb,'Ajoute une miniature');
         added.push({...base,src:`photos/${id}.jpg`,thumb:`thumbs/${id}.jpg`});

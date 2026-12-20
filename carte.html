@@ -35,6 +35,11 @@ legend{padding:0;margin-bottom:6px;font-size:.7rem;letter-spacing:.18em;text-tra
 .card .tag{font-size:1.7mm;letter-spacing:.45mm;text-transform:uppercase;color:var(--gold);margin:0 0 2.2mm}
 .card .ti{font:300 6.6mm/1.02 var(--serif);margin:0;overflow-wrap:normal;word-break:normal;hyphens:manual}
 .card .au{margin:2.4mm 0 0;font-size:2.2mm;letter-spacing:.5mm;text-transform:uppercase;opacity:.75}
+.card .lg{display:none}
+.card.haslogo .lg{display:block;margin:0 0 1.5mm}
+.card.haslogo .tag,.card.haslogo .ti{display:none}
+.card .lg img{display:block;width:100%;max-height:19mm;object-fit:contain;object-position:left center}
+.card:not(.light) .lg img{filter:invert(1);opacity:.95}
 .card .rule{width:9mm;height:.25mm;background:var(--gold);margin:4mm 0 3mm}
 .card .ad{font-size:2.5mm;line-height:1.35;overflow-wrap:anywhere;opacity:.92}
 .pol{justify-self:center;background:var(--paper);padding:2mm 2mm 0;width:29mm;transform:rotate(2.5deg);box-shadow:0 .4mm .6mm rgba(0,0,0,.25),0 2.4mm 4mm -1mm rgba(0,0,0,.5)}
@@ -67,6 +72,7 @@ legend{padding:0;margin-bottom:6px;font-size:.7rem;letter-spacing:.18em;text-tra
     <fieldset><legend>Style</legend>
       <label class="opt"><input type="radio" name="style" value="dark" checked> Sombre</label>
       <label class="opt"><input type="radio" name="style" value="light"> Clair (moins d'encre)</label>
+      <br><label class="opt"><input type="checkbox" id="fLogo" checked> Afficher le logo (logo.png)</label>
     </fieldset>
     <fieldset><legend>Impression</legend>
       <label class="opt"><input type="radio" name="mode" value="one" checked> Une carte</label>
@@ -2393,11 +2399,13 @@ function qrSvg(text){
   const t=n+2*m;
   return `<svg viewBox="0 0 ${t} ${t}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${t}" height="${t}" fill="#fff"/><path d="${d}" fill="#1a1917"/></svg>`;
 }
+const LOGO='logo.png';
 function cardHtml(light){
+  const useLogo=$('#fLogo').checked, dupe=S.name.trim().toLowerCase()===S.title.trim().toLowerCase();
   let svg; try{ svg=qrSvg(S.url||' '); }catch(e){ svg='<div style="padding:4mm;font-size:2.4mm;color:#a33">Adresse trop longue pour le QR code</div>'; }
   const shown=S.url.replace(/^https?:\/\//,'').replace(/\/$/,'');
   return `<div class="card${light?' light':''}">
-    <div><p class="tag">Photographies</p><h2 class="ti">${esc(S.title)}</h2><p class="au">${esc(S.name)}</p><div class="rule"></div><div class="ad">${esc(shown)}</div></div>
+    <div>${useLogo?`<div class="lg"><img src="${LOGO}" alt="${esc(S.title)}" onload="this.closest('.card').classList.add('haslogo');fit()"></div>`:''}<p class="tag">Photographies</p><h2 class="ti">${esc(S.title)}</h2>${dupe?'':`<p class="au">${esc(S.name)}</p>`}<div class="rule"></div><div class="ad">${esc(shown)}</div></div>
     <div class="pol">${svg}<div class="cp">${esc(S.cap)}</div></div></div>`;
 }
 function render(){
@@ -2419,7 +2427,7 @@ function fit(){   // réduit le titre si un mot dépasse de la zone de texte
 if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fit);
 const map={fTitle:'title',fName:'name',fUrl:'url',fCap:'cap'};
 for(const id in map){ const e=$('#'+id); e.value=S[map[id]]; e.addEventListener('input',()=>{S[map[id]]=e.value.trim(); render();}); }
-document.querySelectorAll('[name=style],[name=mode]').forEach(e=>e.addEventListener('change',render));
+document.querySelectorAll('[name=style],[name=mode],#fLogo').forEach(e=>e.addEventListener('change',render));
 $('#print').onclick=()=>window.print();
 render();
 // Reprend le titre et le nom du site s'ils sont accessibles (si cette page est sur le même site)
