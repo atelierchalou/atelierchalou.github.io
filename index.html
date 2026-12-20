@@ -220,6 +220,7 @@ textarea.field{resize:vertical;min-height:84px}
 <main>
   <div class="grid" id="grid"></div>
   <div class="empty" id="empty" hidden>Aucune photo pour le moment<small>Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.</small></div>
+  <button class="rubdel" id="rubRen" hidden style="color:var(--muted)">Renommer cette rubrique</button>
   <button class="rubdel" id="rubDel" hidden>Supprimer cette rubrique vide</button>
   <noscript><p class="empty">Ce site nécessite JavaScript.</p></noscript>
 </main>
@@ -275,8 +276,8 @@ textarea.field{resize:vertical;min-height:84px}
 <!-- Nouvelle rubrique -->
 <dialog id="rubDlg">
   <form class="card" id="rubForm">
-    <h2>Nouvelle rubrique</h2>
-    <p>Elle apparaît sur la page d'accueil, même sans photo. Vous pourrez y ajouter, déplacer ou copier des photos ensuite.</p>
+    <h2 id="rubTitle">Nouvelle rubrique</h2>
+    <p id="rubMsg">Elle apparaît sur la page d'accueil, même sans photo. Vous pourrez y ajouter, déplacer ou copier des photos ensuite.</p>
     <input class="field" id="rubIn" placeholder="Nom de la rubrique (ex. Portraits)" maxlength="40" required>
     <p class="err" id="rubErr"></p>
     <div class="row">
@@ -521,6 +522,7 @@ function renderGrid(){
   $('#empty').firstChild.textContent = view ? 'Cette rubrique est vide' : 'Aucune photo pour le moment';
   $('#empty small').textContent = view ? 'Ajoutez des photos avec « + Ajouter », ou déplacez-en depuis une autre rubrique.' : 'Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.';
   $('#rubDel').hidden = !(token && view && vis.length===0);
+  $('#rubRen').hidden = !(token && view);
   $('#back').hidden = !view;
   $('#siteTitle').textContent = view || CONFIG.title;
   $('#siteSub').textContent = view ? countLabel(vis) : CONFIG.subtitle; $('#siteSub').classList.toggle('script',!view);
@@ -650,16 +652,32 @@ async function saveRubs(mutate,msg){
   rubs=await updateJson('rubriques.json',d=>mutate(Array.isArray(d)?d:[]),msg);
 }
 const rubDlg=$('#rubDlg');
-$('#rubBtn').onclick=()=>{ $('#rubIn').value=''; $('#rubErr').textContent=''; rubDlg.showModal(); $('#rubIn').focus(); };
+let renaming=null;
+function openRub(from){
+  renaming=from||null;
+  $('#rubTitle').textContent=from?'Renommer la rubrique':'Nouvelle rubrique';
+  $('#rubMsg').hidden=!!from; $('#rubOk').textContent=from?'Renommer':'Créer';
+  $('#rubIn').value=from||''; $('#rubErr').textContent=''; rubDlg.showModal(); $('#rubIn').focus(); $('#rubIn').select();
+}
+$('#rubRen').onclick=()=>openRub(view);
+$('#rubBtn').onclick=()=>openRub(null);
 $('#rubCancel').onclick=()=>rubDlg.close();
 $('#rubForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const name=$('#rubIn').value.trim().replace(/\s+/g,' ');
   if(!name) return;
-  if(albumNames().some(a=>a.toLowerCase()===name.toLowerCase())){ $('#rubErr').textContent='Cette rubrique existe déjà.'; return; }
+  if(renaming && name===renaming){ rubDlg.close(); return; }
+  if(albumNames().some(a=>a!==renaming && a.toLowerCase()===name.toLowerCase())){ $('#rubErr').textContent='Cette rubrique existe déjà.'; return; }
   if(/[#\/]/.test(name)){ $('#rubErr').textContent='Évitez les caractères # et /.'; return; }
   $('#rubOk').disabled=true;
   try{
+    if(renaming){
+      const old=renaming;
+      photos=await updateJson('photos.json',d=>(d||[]).map(x=>alb(x)===old?{...x,album:name}:x),`Renomme ${old} en ${name}`);
+      if(rubs.includes(old)) await saveRubs(d=>d.map(a=>a===old?name:a),`Renomme la rubrique ${old}`);
+      rubDlg.close(); toast('Rubrique renommée'); view=name; history.replaceState(null,'','#a/'+encodeURIComponent(name)); renderGrid();
+      $('#rubOk').disabled=false; return;
+    }
     await saveRubs(d=>[...d,name],`Crée la rubrique ${name}`);
     rubDlg.close(); toast('Rubrique créée'); location.hash='#a/'+encodeURIComponent(name); renderGrid();
   }catch(err){ $('#rubErr').textContent=err.message; }
