@@ -304,6 +304,21 @@ textarea.field{resize:vertical;min-height:84px}
   .card{padding:22px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Vrai plein écran : plus rien d'autre que la photo */
+.fsb{position:absolute;z-index:5;top:12px;left:12px;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;font-size:1.2rem;line-height:1;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.fsb:hover{background:rgba(255,255,255,.15)}
+.fsx{display:none}
+.lb.fs[open]{display:block;overflow:hidden;background:#000;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none}
+.lb.fs .panel,.lb.fs .cap,.lb.fs .fsb,.lb.fs .zreset{display:none}
+.lb.fs .nav,.lb.fs .fsx{opacity:0;pointer-events:none;transition:opacity .25s}
+.lb.fs.ui .nav,.lb.fs.ui .fsx{opacity:1;pointer-events:auto}
+.lb.fs .fsx{display:grid;position:absolute;z-index:6;top:12px;right:12px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.5);color:#fff;font-size:1.5rem;place-items:center;cursor:pointer}
+.lb.fs .stage{padding:0;width:100vw;height:100vh;height:100dvh;min-height:0;align-items:stretch;background:#000}
+.lb.fs .frame{width:100%;max-width:none;height:100%;padding:0;background:#000;box-shadow:none;animation:none;display:flex;flex-direction:column}
+.lb.fs #lbMedia{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.lb.fs .frame img{width:100%;height:100%;max-width:100%;max-height:none;object-fit:contain;background:transparent;margin:0}
+.lb.fs .frame .m{width:100vw;max-height:100dvh}
+.lb.fs.noui{cursor:none}
 </style>
 </head>
 <body>
@@ -337,6 +352,8 @@ textarea.field{resize:vertical;min-height:84px}
 <!-- Agrandissement -->
 <dialog class="lb" id="lb" aria-label="Photo agrandie">
   <div class="stage" id="stage">
+    <button class="fsb" id="fsBtn" type="button" aria-label="Plein écran" title="Plein écran">⛶</button>
+    <button class="fsx" id="fsExit" type="button" aria-label="Quitter le plein écran">×</button>
     <button class="nav prev" id="prev" aria-label="Photo précédente">‹</button>
     <figure class="frame" style="margin:0">
       <div id="lbMedia"></div>
@@ -845,8 +862,24 @@ function openLb(i){
   history.replaceState(null,'','#p/'+encodeURIComponent(p.id));
 }
 function closeLb(){ if(lb.open) lb.close(); }
-lb.addEventListener('close',()=>{ $('#lbMedia').replaceChildren(); zInit(null,$('#lbMedia')); document.body.style.overflow=''; history.replaceState(null,'',view?'#a/'+encodeURIComponent(view):location.pathname+location.search); lastFocus?.focus?.({preventScroll:true}); });
+lb.addEventListener('close',()=>{ fsLeave(); $('#lbMedia').replaceChildren(); zInit(null,$('#lbMedia')); document.body.style.overflow=''; history.replaceState(null,'',view?'#a/'+encodeURIComponent(view):location.pathname+location.search); lastFocus?.focus?.({preventScroll:true}); });
 $('#lbClose').onclick=closeLb;
+/* plein écran : API native quand le navigateur l'autorise (PC, Android), sinon simple mode « tout masquer » (iPhone) */
+let fsTimer=0;
+const fsOn=()=>lb.classList.contains('fs');
+function fsUi(show){ lb.classList.toggle('ui',show); clearTimeout(fsTimer); if(show) fsTimer=setTimeout(()=>lb.classList.remove('ui'),2800); }
+function fsEnter(){
+  lb.classList.add('fs'); fsUi(false);
+  try{ const r=lb.requestFullscreen?.({navigationUI:'hide'}); r&&r.catch&&r.catch(()=>{}); }catch{}
+}
+function fsLeave(){
+  lb.classList.remove('fs','ui'); clearTimeout(fsTimer);
+  if(document.fullscreenElement){ try{ document.exitFullscreen(); }catch{} }
+}
+$('#fsBtn').onclick=fsEnter; $('#fsExit').onclick=fsLeave;
+document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement && fsOn()) lb.classList.remove('fs','ui'); });
+lb.addEventListener('cancel',e=>{ if(fsOn()){ e.preventDefault(); fsLeave(); } });
+$('#lbMedia').addEventListener('click',e=>{ if(fsOn() && e.target.tagName==='IMG' && Z.moved<12) fsUi(!lb.classList.contains('ui')); });
 $('#stage').addEventListener('click',e=>{ if(e.target.id==='stage') closeLb(); });
 $('#prev').onclick=()=>openLb(cur-1);
 $('#next').onclick=()=>openLb(cur+1);
@@ -858,6 +891,7 @@ lb.addEventListener('keydown',e=>{
     else if(e.key==='-'||e.key==='_'){ zAt(1/1.4,cx,cy); e.preventDefault(); }
     else if(e.key==='0'){ zReset(); }
   }
+  if((e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey){ fsOn()?fsLeave():fsEnter(); return; }
   if(e.key==='ArrowLeft') openLb(cur-1); if(e.key==='ArrowRight') openLb(cur+1);
 });
 /* ---------- Zoom sur la photo agrandie : molette, pincement, glisser, double-clic ---------- */
