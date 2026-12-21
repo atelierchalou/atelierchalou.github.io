@@ -1240,13 +1240,14 @@ const FX_HUES=[['hR','Rouges',0,'#e5483d'],['hO','Oranges',30,'#f0902e'],['hY','
 const FX_SLIDERS=[['bri','Luminosité',-100,100],['con','Contraste',-100,100],['sat','Saturation',-100,100],['warm','Chaleur',-100,100],['sepia','Sépia',0,100],['sharp','Netteté',0,100],['vig','Vignette',0,100]];
 const FX_PRESETS=[['none','Original',{}],['auto','Auto',{auto:1}],['bw','Noir et blanc',{sat:-100,con:12}],['sepia','Sépia',{sat:-100,sepia:75,con:6}],
   ['vivid','Vif',{sat:32,con:14,sharp:20}],['soft','Doux',{con:-14,bri:6,sat:-8}],['warm','Chaud',{warm:38,sat:8}],['cold','Froid',{warm:-38}],['film','Film',{con:-8,sat:-18,warm:12,vig:30,bri:4}]];
+const FX_BANDS=[['hR',0,15,30],['hO',30,8,25],['hY',60,12,30],['hG',120,30,40],['hC',180,15,30],['hB',240,25,35],['hP',270,10,25],['hM',300,15,30]];  // [clé, centre, plage pleine ±, estompage]
 const fxHue=f=>!!(f.hR||f.hO||f.hY||f.hG||f.hC||f.hB||f.hP||f.hM);
 const fxNeutral=f=>!f||(!f.bri&&!f.con&&!f.sat&&!f.warm&&!f.sepia&&!f.sharp&&!f.vig&&f.lo===0&&f.hi===255&&!fxHue(f));
 function applyFx(c,f){
   if(fxNeutral(f)) return;
   const w=c.width, h=c.height, x=c.getContext('2d'), id=x.getImageData(0,0,w,h), d=id.data;
   const lv=255/Math.max(30,f.hi-f.lo), bri=f.bri*1.6, cc=f.con*2.2, k=(259*(cc+255))/(255*(259-cc)), sat=1+f.sat/100, wm=f.warm*.45, sp=f.sepia/100;
-  const hasH=fxHue(f), cp=[0,30,60,120,180,240,270,300,360], hv=[f.hR||0,f.hO||0,f.hY||0,f.hG||0,f.hC||0,f.hB||0,f.hP||0,f.hM||0,f.hR||0];
+  const hasH=fxHue(f), hb=FX_BANDS.filter(b=>f[b[0]]).map(b=>[f[b[0]],b[1],b[2],b[3]]);
   for(let i=0;i<d.length;i+=4){
     let r=(d[i]-f.lo)*lv, g=(d[i+1]-f.lo)*lv, b=(d[i+2]-f.lo)*lv;
     r+=bri+wm; g+=bri; b+=bri-wm;
@@ -1258,9 +1259,9 @@ function applyFx(c,f){
       const mx=Math.max(r,g,b), mn=Math.min(r,g,b), dd=mx-mn;
       if(dd>2){
         let hh=mx===r?((g-b)/dd)%6:mx===g?(b-r)/dd+2:(r-g)/dd+4; hh*=60; if(hh<0) hh+=360;
-        let j=0; while(j<7 && hh>=cp[j+1]) j++;
-        const amt=hv[j]+(hv[j+1]-hv[j])*(hh-cp[j])/(cp[j+1]-cp[j]);
-        if(amt){ const ff=1+amt/100, l2=.299*r+.587*g+.114*b; r=l2+(r-l2)*ff; g=l2+(g-l2)*ff; b=l2+(b-l2)*ff; }
+        let amt=0;                                  // chaque couleur agit à fond sur sa plage, puis s'estompe sur les teintes voisines
+        for(let q=0;q<hb.length;q++){ const bd=hb[q]; let dh=Math.abs(hh-bd[1]); if(dh>180) dh=360-dh; const w=dh<=bd[2]?1:dh>=bd[2]+bd[3]?0:1-(dh-bd[2])/bd[3]; amt+=bd[0]*w; }
+        if(amt){ amt=amt<-100?-100:amt>100?100:amt; const ff=amt<0?1+amt/100:1+amt/100*2, l2=.299*r+.587*g+.114*b; r=l2+(r-l2)*ff; g=l2+(g-l2)*ff; b=l2+(b-l2)*ff; }
       }
     }
     if(sp){ const sr=.393*r+.769*g+.189*b, sg=.349*r+.686*g+.168*b, sb=.272*r+.534*g+.131*b; r+=(sr-r)*sp; g+=(sg-g)*sp; b+=(sb-b)*sp; }
