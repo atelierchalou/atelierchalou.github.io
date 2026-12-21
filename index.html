@@ -170,6 +170,12 @@ textarea.field{resize:vertical;min-height:84px}
 .fxr span{display:flex;justify-content:space-between;margin-bottom:2px}
 .fxr b{font-weight:400;color:var(--text);font-variant-numeric:tabular-nums}
 .fxr input{width:100%;accent-color:var(--gold)}
+.fxh{margin:0 0 12px}
+.fxhl{margin:0 0 8px!important;font-size:.76rem;color:var(--muted)}
+.fxdots{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.fxdots button{position:relative;width:30px;height:30px;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px rgba(255,255,255,.25);padding:0;transition:.2s}
+.fxdots button.sel{border-color:#fff;box-shadow:0 0 0 2px var(--gold)}
+.fxdots button.has::after{content:"";position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:#fff;border:1.5px solid #1a1712}
 .fxt{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:12px}
 .cinfo{font-size:.74rem;color:var(--muted);margin:0 0 10px;min-height:1.1em}
 
@@ -193,6 +199,7 @@ textarea.field{resize:vertical;min-height:84px}
 .nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--text);font-size:1.5rem;line-height:1;display:grid;place-items:center;transition:.2s}
 .nav:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3)}
 .nav.prev{left:10px}.nav.next{right:10px}
+.more{display:none;position:absolute;left:50%;bottom:66px;transform:translateX(-50%);width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font-size:1.2rem;place-items:center;z-index:2;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .panel{background:rgba(26,25,23,.92);border-left:1px solid var(--line);padding:34px 28px 28px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .panel .x{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;border:0;background:transparent;font-size:1.6rem;color:var(--muted)}
 .panel .x:hover{color:var(--text)}
@@ -272,12 +279,18 @@ textarea.field{resize:vertical;min-height:84px}
 
 @media (max-width:860px){
   .lb[open]{display:block;overflow-y:auto;background:rgba(10,10,9,.6)}
-  .stage{padding:56px 14px 22px}
-  .frame img{max-height:calc(62dvh - 70px)}
-  .frame .m{width:calc(100vw - 56px)}
-  .frame .cap{height:58px;font-size:1.6rem}
-  .nav{top:calc(56px + 31vh)}
+  /* photo en plein écran ; les détails et commentaires sont juste en dessous */
+  .stage{padding:0;min-height:100vh;min-height:100dvh;align-items:stretch}
+  .frame{width:100%;max-width:none;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:0;background:#0b0a09;color:var(--text);box-shadow:none;animation:none}
+  #lbMedia{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+  #lbMedia.zm{width:100%}
+  .frame img{width:100%;height:100%;max-width:100%;max-height:none;object-fit:contain;background:transparent;margin:0}
+  .frame .m{width:100vw}
+  .frame .m.aud{width:100vw}
+  .frame .cap{height:58px;flex:none;font-size:1.6rem;padding:0 16px;color:var(--text)}
+  .nav{top:50%}
   .nav.prev{left:4px}.nav.next{right:4px}
+  .more{display:grid}
   .panel{border-left:0;border-top:1px solid var(--line);min-height:50dvh}
   .panel .x{position:fixed;top:10px;right:10px;background:rgba(0,0,0,.45);z-index:3}
 }
@@ -327,6 +340,7 @@ textarea.field{resize:vertical;min-height:84px}
 <dialog class="lb" id="lb" aria-label="Photo agrandie">
   <div class="stage" id="stage">
     <button class="nav prev" id="prev" aria-label="Photo précédente">‹</button>
+    <button class="more" id="lbMore" type="button" aria-label="Voir les détails et les commentaires">⌄</button>
     <figure class="frame" style="margin:0">
       <div id="lbMedia"></div>
       <figcaption class="cap" id="lbTitle"></figcaption>
@@ -444,6 +458,7 @@ textarea.field{resize:vertical;min-height:84px}
     <details class="fxbox" id="fxBox"><summary>Effets et retouches</summary>
       <div class="fxp" id="fxPresets"></div>
       <div class="fxg" id="fxSliders"></div>
+      <div class="fxh"><p class="fxhl">Saturation d'une seule couleur</p><div class="fxdots" id="fxDots"></div><label class="fxr" id="fxHueRow"><span><i id="fxHueName">Rouges</i><b>0</b></span><input type="range" id="fxHueSl" min="-100" max="100" step="1" value="0"></label></div>
       <div class="fxt"><button type="button" id="fxCmp">Maintenir pour voir l'original</button><button type="button" id="fxReset">Effacer les effets</button></div>
     </details>
     <label class="chk" id="cropSigRow" hidden><input type="checkbox" id="cropSig"><span>Remettre la signature « Chalou » en bas à droite (seulement si le cadrage l'a coupée).</span></label>
@@ -835,6 +850,7 @@ function closeLb(){ if(lb.open) lb.close(); }
 lb.addEventListener('close',()=>{ $('#lbMedia').replaceChildren(); zInit(null,$('#lbMedia')); document.body.style.overflow=''; history.replaceState(null,'',view?'#a/'+encodeURIComponent(view):location.pathname+location.search); lastFocus?.focus?.({preventScroll:true}); });
 $('#lbClose').onclick=closeLb;
 $('#stage').addEventListener('click',e=>{ if(e.target.id==='stage') closeLb(); });
+$('#lbMore').onclick=()=>lb.scrollTo({top:innerHeight*0.9,behavior:'smooth'});
 $('#prev').onclick=()=>openLb(cur-1);
 $('#next').onclick=()=>openLb(cur+1);
 lb.addEventListener('keydown',e=>{
@@ -1188,21 +1204,34 @@ const drop=$('#drop');
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 
 /* ---------- Effets (retouches calculées pixel par pixel : fonctionne sur tous les navigateurs) ---------- */
-const FX0={bri:0,con:0,sat:0,warm:0,sepia:0,sharp:0,vig:0,lo:0,hi:255};
+const FX0={bri:0,con:0,sat:0,warm:0,sepia:0,sharp:0,vig:0,lo:0,hi:255,hR:0,hO:0,hY:0,hG:0,hC:0,hB:0,hP:0,hM:0};
+const FX_HUES=[['hR','Rouges',0,'#e5483d'],['hO','Oranges',30,'#f0902e'],['hY','Jaunes',60,'#f2d43d'],['hG','Verts',120,'#4bb85a'],['hC','Cyans',180,'#3cc3d0'],['hB','Bleus',240,'#3d6fe0'],['hP','Violets',270,'#8a4fd6'],['hM','Magentas',300,'#d84aa8']];
 const FX_SLIDERS=[['bri','Luminosité',-100,100],['con','Contraste',-100,100],['sat','Saturation',-100,100],['warm','Chaleur',-100,100],['sepia','Sépia',0,100],['sharp','Netteté',0,100],['vig','Vignette',0,100]];
 const FX_PRESETS=[['none','Original',{}],['auto','Auto',{auto:1}],['bw','Noir et blanc',{sat:-100,con:12}],['sepia','Sépia',{sat:-100,sepia:75,con:6}],
   ['vivid','Vif',{sat:32,con:14,sharp:20}],['soft','Doux',{con:-14,bri:6,sat:-8}],['warm','Chaud',{warm:38,sat:8}],['cold','Froid',{warm:-38}],['film','Film',{con:-8,sat:-18,warm:12,vig:30,bri:4}]];
-const fxNeutral=f=>!f||(!f.bri&&!f.con&&!f.sat&&!f.warm&&!f.sepia&&!f.sharp&&!f.vig&&f.lo===0&&f.hi===255);
+const fxHue=f=>!!(f.hR||f.hO||f.hY||f.hG||f.hC||f.hB||f.hP||f.hM);
+const fxNeutral=f=>!f||(!f.bri&&!f.con&&!f.sat&&!f.warm&&!f.sepia&&!f.sharp&&!f.vig&&f.lo===0&&f.hi===255&&!fxHue(f));
 function applyFx(c,f){
   if(fxNeutral(f)) return;
   const w=c.width, h=c.height, x=c.getContext('2d'), id=x.getImageData(0,0,w,h), d=id.data;
   const lv=255/Math.max(30,f.hi-f.lo), bri=f.bri*1.6, cc=f.con*2.2, k=(259*(cc+255))/(255*(259-cc)), sat=1+f.sat/100, wm=f.warm*.45, sp=f.sepia/100;
+  const hasH=fxHue(f), cp=[0,30,60,120,180,240,270,300,360], hv=[f.hR||0,f.hO||0,f.hY||0,f.hG||0,f.hC||0,f.hB||0,f.hP||0,f.hM||0,f.hR||0];
   for(let i=0;i<d.length;i+=4){
     let r=(d[i]-f.lo)*lv, g=(d[i+1]-f.lo)*lv, b=(d[i+2]-f.lo)*lv;
     r+=bri+wm; g+=bri; b+=bri-wm;
     r=(r-128)*k+128; g=(g-128)*k+128; b=(b-128)*k+128;
     const l=.299*r+.587*g+.114*b;
     r=l+(r-l)*sat; g=l+(g-l)*sat; b=l+(b-l)*sat;
+    if(hasH){                                      // saturation d'une seule couleur : réglage interpolé selon la teinte du pixel
+      r=r<0?0:r>255?255:r; g=g<0?0:g>255?255:g; b=b<0?0:b>255?255:b;
+      const mx=Math.max(r,g,b), mn=Math.min(r,g,b), dd=mx-mn;
+      if(dd>2){
+        let hh=mx===r?((g-b)/dd)%6:mx===g?(b-r)/dd+2:(r-g)/dd+4; hh*=60; if(hh<0) hh+=360;
+        let j=0; while(j<7 && hh>=cp[j+1]) j++;
+        const amt=hv[j]+(hv[j+1]-hv[j])*(hh-cp[j])/(cp[j+1]-cp[j]);
+        if(amt){ const ff=1+amt/100, l2=.299*r+.587*g+.114*b; r=l2+(r-l2)*ff; g=l2+(g-l2)*ff; b=l2+(b-l2)*ff; }
+      }
+    }
     if(sp){ const sr=.393*r+.769*g+.189*b, sg=.349*r+.686*g+.168*b, sb=.272*r+.534*g+.131*b; r+=(sr-r)*sp; g+=(sg-g)*sp; b+=(sb-b)*sp; }
     d[i]=r<0?0:r>255?255:r; d[i+1]=g<0?0:g>255?255:g; d[i+2]=b<0?0:b>255?255:b;
   }
@@ -1311,11 +1340,28 @@ function buildFxUI(){
     inp.ondblclick=()=>{ cFx[k]=0; inp.value=0; val.textContent=0; fxLater(); };
     sl.append(el('label',{class:'fxr'},el('span',{},label,val),inp));
   });
+  const dots=$('#fxDots'); dots.replaceChildren();
+  FX_HUES.forEach(([k,label,,col])=>{
+    const b=el('button',{type:'button','data-k':k,title:label,'aria-label':label}); b.style.background=col;
+    b.onclick=()=>{ hueSel=k; syncHue(); };
+    dots.append(b);
+  });
+  const hs=$('#fxHueSl');
+  hs.oninput=()=>{ cFx[hueSel]=+hs.value; syncHue(); fxLater(); };
+  hs.ondblclick=()=>{ cFx[hueSel]=0; syncHue(); fxLater(); };
+  syncHue();
   syncFx(fxNeutral(cFx)?'none':null);
+}
+let hueSel='hR';
+function syncHue(){
+  const info=FX_HUES.find(x=>x[0]===hueSel);
+  $('#fxHueName').textContent=info[1]; $('#fxHueSl').value=cFx[hueSel]||0; $('#fxHueRow').querySelector('b').textContent=cFx[hueSel]||0;
+  document.querySelectorAll('#fxDots button').forEach(b=>{ b.classList.toggle('sel',b.dataset.k===hueSel); b.classList.toggle('has',!!cFx[b.dataset.k]); });
 }
 function syncFx(active){
   document.querySelectorAll('#fxPresets button').forEach(b=>b.classList.toggle('on',b.dataset.p===active));
-  document.querySelectorAll('#fxSliders input').forEach(i=>{ i.value=cFx[i.dataset.k]; i.previousSibling&&0; i.parentNode.querySelector('b').textContent=cFx[i.dataset.k]; });
+  document.querySelectorAll('#fxSliders input').forEach(i=>{ i.value=cFx[i.dataset.k]; i.parentNode.querySelector('b').textContent=cFx[i.dataset.k]; });
+  if(document.getElementById('fxDots').children.length) syncHue();
 }
 $('#fxReset').onclick=()=>{ cFx={...FX0}; syncFx('none'); paintPreview(); };
 const fxCmp=$('#fxCmp');
