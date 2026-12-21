@@ -199,7 +199,6 @@ textarea.field{resize:vertical;min-height:84px}
 .nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--text);font-size:1.5rem;line-height:1;display:grid;place-items:center;transition:.2s}
 .nav:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.3)}
 .nav.prev{left:10px}.nav.next{right:10px}
-.more{display:none;position:absolute;left:50%;bottom:66px;transform:translateX(-50%);width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;font-size:1.2rem;place-items:center;z-index:2;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .panel{background:rgba(26,25,23,.92);border-left:1px solid var(--line);padding:34px 28px 28px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .panel .x{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:50%;border:0;background:transparent;font-size:1.6rem;color:var(--muted)}
 .panel .x:hover{color:var(--text)}
@@ -290,7 +289,6 @@ textarea.field{resize:vertical;min-height:84px}
   .frame .cap{height:58px;flex:none;font-size:1.6rem;padding:0 16px;color:var(--text)}
   .nav{top:50%}
   .nav.prev{left:4px}.nav.next{right:4px}
-  .more{display:grid}
   .panel{border-left:0;border-top:1px solid var(--line);min-height:50dvh}
   .panel .x{position:fixed;top:10px;right:10px;background:rgba(0,0,0,.45);z-index:3}
 }
@@ -340,7 +338,6 @@ textarea.field{resize:vertical;min-height:84px}
 <dialog class="lb" id="lb" aria-label="Photo agrandie">
   <div class="stage" id="stage">
     <button class="nav prev" id="prev" aria-label="Photo précédente">‹</button>
-    <button class="more" id="lbMore" type="button" aria-label="Voir les détails et les commentaires">⌄</button>
     <figure class="frame" style="margin:0">
       <div id="lbMedia"></div>
       <figcaption class="cap" id="lbTitle"></figcaption>
@@ -364,6 +361,7 @@ textarea.field{resize:vertical;min-height:84px}
     </div>
     <div class="rcw" id="rcw" hidden>
       <button class="pill" type="button" id="recBtn">Recadrer et retoucher</button>
+      <button class="pill" type="button" id="sigBtn">Ajouter ma signature</button>
       <small>Remplace la photo en ligne. Impossible d'annuler.</small>
     </div>
     <div class="rt" id="rt" hidden>
@@ -461,7 +459,7 @@ textarea.field{resize:vertical;min-height:84px}
       <div class="fxh"><p class="fxhl">Saturation d'une seule couleur</p><div class="fxdots" id="fxDots"></div><label class="fxr" id="fxHueRow"><span><i id="fxHueName">Rouges</i><b>0</b></span><input type="range" id="fxHueSl" min="-100" max="100" step="1" value="0"></label></div>
       <div class="fxt"><button type="button" id="fxCmp">Maintenir pour voir l'original</button><button type="button" id="fxReset">Effacer les effets</button></div>
     </details>
-    <label class="chk" id="cropSigRow" hidden><input type="checkbox" id="cropSig"><span>Remettre la signature « Chalou » en bas à droite (seulement si le cadrage l'a coupée).</span></label>
+    <label class="chk" id="cropSigRow" hidden><input type="checkbox" id="cropSig"><span>Ajouter la signature « Chalou » en bas à droite (inutile si la photo en a déjà une et qu'elle n'est pas coupée).</span></label>
     <div class="crow">
       <div class="ctools">
         <button type="button" id="cropRotL" aria-label="Pivoter à gauche">↺ Pivoter</button>
@@ -850,7 +848,6 @@ function closeLb(){ if(lb.open) lb.close(); }
 lb.addEventListener('close',()=>{ $('#lbMedia').replaceChildren(); zInit(null,$('#lbMedia')); document.body.style.overflow=''; history.replaceState(null,'',view?'#a/'+encodeURIComponent(view):location.pathname+location.search); lastFocus?.focus?.({preventScroll:true}); });
 $('#lbClose').onclick=closeLb;
 $('#stage').addEventListener('click',e=>{ if(e.target.id==='stage') closeLb(); });
-$('#lbMore').onclick=()=>lb.scrollTo({top:innerHeight*0.9,behavior:'smooth'});
 $('#prev').onclick=()=>openLb(cur-1);
 $('#next').onclick=()=>openLb(cur+1);
 lb.addEventListener('keydown',e=>{
@@ -1261,6 +1258,19 @@ function autoLevels(c){                            // étire l'histogramme (0,5 
   return hi-lo<30?{lo:0,hi:255}:{lo,hi};
 }
 
+/* ---------- Signature sur une photo déjà publiée ---------- */
+$('#sigBtn').onclick=async()=>{
+  const p=vis[cur]; if(!p||p.type||!p.src||/^https?:/.test(p.src)) return;
+  const btn=$('#sigBtn'); btn.disabled=true; btn.textContent='Chargement…';
+  try{
+    const r=await gh(`contents/${p.src}${refQ}`,{headers:{Accept:'application/vnd.github.raw+json'}});
+    if(!r.ok) throw new Error(await errMsg(r));
+    const file=new File([await r.blob()],'photo.jpg',{type:'image/jpeg'});
+    btn.disabled=false; btn.textContent='Ajouter ma signature';
+    await applyRecrop(p,file,null,true,null);
+  }catch(err){ toast(err.message); }
+  btn.disabled=false; btn.textContent='Ajouter ma signature';
+};
 /* ---------- Recadrer une photo déjà publiée ---------- */
 $('#recBtn').onclick=async()=>{
   const p=vis[cur]; if(!p||p.type||!p.src||/^https?:/.test(p.src)) return;
@@ -1274,8 +1284,8 @@ $('#recBtn').onclick=async()=>{
   btn.disabled=false; btn.textContent='Recadrer et retoucher';
 };
 async function applyRecrop(p,file,crop,withSig,fx){
-  if(!crop&&fxNeutral(fx)){ toast('Aucun changement.'); return; }
-  if(!confirm('Cette modification remplace la photo en ligne et ne peut pas être annulée. Continuer ?')) return;
+  if(!crop&&fxNeutral(fx)&&!withSig){ toast('Aucun changement.'); return; }
+  if(!confirm((withSig&&!crop&&fxNeutral(fx)?'Ajouter la signature « Chalou » en bas à droite ? Si la photo en porte déjà une, elle sera doublée. ':'')+'Cette modification remplace la photo en ligne et ne peut pas être annulée. Continuer ?')) return;
   toast('Traitement en cours…');
   try{
     const sig=withSig?await loadSignature(true):null;
