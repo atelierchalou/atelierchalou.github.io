@@ -182,6 +182,11 @@ textarea.field{resize:vertical;min-height:84px}
 .lb[open]{display:grid;grid-template-columns:minmax(0,1fr) 360px;width:100vw;height:100dvh}
 .stage{position:relative;display:flex;align-items:center;justify-content:center;padding:32px 64px;min-width:0;touch-action:pan-y}
 .frame{background:var(--paper);color:var(--ink);padding:14px 14px 0;max-width:100%;box-shadow:0 30px 70px rgba(0,0,0,.65);animation:pop .45s cubic-bezier(.2,.8,.2,1)}
+.zm{position:relative;overflow:hidden}
+.zm img{transform-origin:50% 50%;cursor:zoom-in;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;will-change:transform}
+.zm img.zoomed{cursor:grab}.zm img.zoomed.drag{cursor:grabbing}
+.zreset{position:absolute;right:8px;top:8px;background:rgba(20,18,15,.72);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:5px 12px;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.zreset[hidden]{display:none}
 .frame img{display:block;max-width:100%;max-height:calc(100dvh - 64px - 14px - 70px);width:auto;height:auto;margin:0 auto;background:#d8d4ca}
 .frame .cap{height:70px;display:flex;align-items:center;padding:0 6px;font:500 1.9rem/1 var(--hand);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @keyframes pop{from{opacity:0;transform:scale(.96) translateY(10px)}}
@@ -225,6 +230,9 @@ textarea.field{resize:vertical;min-height:84px}
 .mv label{display:block;font-size:.66rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 .mv .field{margin-bottom:8px}
 .mv .row2{display:flex;gap:8px}
+.mv .dup{width:100%;text-align:center;margin-bottom:6px}
+.mv .dupnote{display:block;color:#6b665d;font-size:.7rem;line-height:1.4;margin-bottom:16px}
+.mv #mvOther[hidden]{display:none}
 .mv .row2 .pill{flex:1;padding:9px 6px}
 .mv[hidden]{display:none}
 .mv+.danger{margin-top:0}
@@ -354,9 +362,13 @@ textarea.field{resize:vertical;min-height:84px}
       <small>Rangée dans un dépôt privé : jamais visible par les visiteurs.</small>
     </div>
     <div class="mv" id="mv" hidden>
-      <label for="mvSel">Rubrique</label>
-      <select class="field" id="mvSel"></select>
-      <div class="row2"><button class="pill" type="button" id="mvMove">Déplacer</button><button class="pill" type="button" id="mvCopy">Copier</button></div>
+      <button class="pill dup" type="button" id="mvDup">Dupliquer ici</button>
+      <small class="dupnote">Crée une copie à retoucher, l'originale reste intacte.</small>
+      <div id="mvOther">
+        <label for="mvSel">Autre rubrique</label>
+        <select class="field" id="mvSel"></select>
+        <div class="row2"><button class="pill" type="button" id="mvMove">Déplacer</button><button class="pill" type="button" id="mvCopy">Copier</button></div>
+      </div>
     </div>
     <button class="danger" id="delBtn" hidden>Supprimer cette photo</button>
   </aside>
@@ -796,7 +808,7 @@ function openLb(i){
   if(!vis.length) return;
   cur=(i+vis.length)%vis.length;
   const p=vis[cur];
-  const media=$('#lbMedia'); media.replaceChildren();
+  const media=$('#lbMedia'); media.replaceChildren(); zInit(null,media);
   if(p.type==='audio'){
     media.append(el('div',{class:'m aud'},tapeArt(p,true),el('audio',{controls:'',preload:'metadata',src:p.src})));
   }else if(p.type==='video'){
@@ -806,7 +818,7 @@ function openLb(i){
     const src=embedSrc(p);
     media.append(el('div',{class:'m'},src?el('iframe',{src,allow:'autoplay; fullscreen; picture-in-picture',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',title:p.title||'Vidéo'}):null));
   }else{
-    const img=el('img',{alt:p.title||'Photo'}); img.src=thumbOf(p)||LU(p.src); media.append(img);
+    const img=el('img',{alt:p.title||'Photo',draggable:'false'}); img.src=thumbOf(p)||LU(p.src); media.append(img); zInit(img,media);
     if(p.thumb){ const full=new Image(); full.onload=()=>{ if(vis[cur]===p) img.src=LU(p.src); }; full.src=LU(p.src); }
   }
   $('#lbTitle').textContent=p.title||'';
@@ -820,17 +832,88 @@ function openLb(i){
   history.replaceState(null,'','#p/'+encodeURIComponent(p.id));
 }
 function closeLb(){ if(lb.open) lb.close(); }
-lb.addEventListener('close',()=>{ $('#lbMedia').replaceChildren(); document.body.style.overflow=''; history.replaceState(null,'',view?'#a/'+encodeURIComponent(view):location.pathname+location.search); lastFocus?.focus?.({preventScroll:true}); });
+lb.addEventListener('close',()=>{ $('#lbMedia').replaceChildren(); zInit(null,$('#lbMedia')); document.body.style.overflow=''; history.replaceState(null,'',view?'#a/'+encodeURIComponent(view):location.pathname+location.search); lastFocus?.focus?.({preventScroll:true}); });
 $('#lbClose').onclick=closeLb;
 $('#stage').addEventListener('click',e=>{ if(e.target.id==='stage') closeLb(); });
 $('#prev').onclick=()=>openLb(cur-1);
 $('#next').onclick=()=>openLb(cur+1);
 lb.addEventListener('keydown',e=>{
   if(e.target.matches('input,textarea,video')) return;
+  if(Z.img){
+    const r=Z.media.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    if(e.key==='+'||e.key==='='){ zAt(1.4,cx,cy); e.preventDefault(); }
+    else if(e.key==='-'||e.key==='_'){ zAt(1/1.4,cx,cy); e.preventDefault(); }
+    else if(e.key==='0'){ zReset(); }
+  }
   if(e.key==='ArrowLeft') openLb(cur-1); if(e.key==='ArrowRight') openLb(cur+1);
 });
+/* ---------- Zoom sur la photo agrandie : molette, pincement, glisser, double-clic ---------- */
+const Z={s:1,x:0,y:0,img:null,media:null,ptr:new Map(),pinch:null,moved:0,lastTap:0,tapX:0,tapY:0,btn:null};
+const ZMAX=6;
+function zApply(){
+  if(!Z.img) return;
+  Z.img.style.transform=Z.s===1?'':`translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+  Z.img.classList.toggle('zoomed',Z.s>1);
+  if(Z.btn) Z.btn.hidden=Z.s===1;
+}
+function zClamp(){
+  const mx=(Z.s-1)*Z.img.clientWidth/2, my=(Z.s-1)*Z.img.clientHeight/2;
+  Z.x=Math.min(mx,Math.max(-mx,Z.x)); Z.y=Math.min(my,Math.max(-my,Z.y));
+}
+function zAt(f,cx,cy){                                  // zoom en gardant fixe le point (cx,cy) de l'écran
+  if(!Z.img) return;
+  const r=Z.media.getBoundingClientRect(), ox=cx-(r.left+r.width/2), oy=cy-(r.top+r.height/2);
+  const ns=Math.min(ZMAX,Math.max(1,Z.s*f)), k=ns/Z.s;
+  Z.x=ox-(ox-Z.x)*k; Z.y=oy-(oy-Z.y)*k; Z.s=ns;
+  if(ns===1){ Z.x=Z.y=0; } else zClamp();
+  zApply();
+}
+function zReset(){ Z.s=1; Z.x=Z.y=0; zApply(); }
+function zInit(img,media){
+  Z.img=img; Z.media=media; Z.s=1; Z.x=Z.y=0; Z.ptr.clear(); Z.pinch=null;
+  media.classList.toggle('zm',!!img);
+  media.querySelector('.zreset')?.remove(); Z.btn=null;
+  if(!img) return;
+  Z.btn=el('button',{class:'zreset',type:'button',text:'Réinitialiser le zoom',hidden:''}); Z.btn.onclick=e=>{ e.stopPropagation(); zReset(); $('#lbClose').focus({preventScroll:true}); };
+  media.append(Z.btn);
+  img.addEventListener('pointerdown',e=>{
+    if(e.button>0) return;
+    Z.type=e.pointerType;
+    img.setPointerCapture(e.pointerId); Z.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY}); Z.moved=0;
+    if(Z.ptr.size===2){ const [a,b]=[...Z.ptr.values()]; Z.pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1}; }
+  });
+  img.addEventListener('pointermove',e=>{
+    const p=Z.ptr.get(e.pointerId); if(!p) return;
+    const dx=e.clientX-p.x, dy=e.clientY-p.y; Z.moved+=Math.abs(dx)+Math.abs(dy);
+    p.x=e.clientX; p.y=e.clientY;
+    if(Z.ptr.size===2 && Z.pinch){
+      const [a,b]=[...Z.ptr.values()], d=Math.hypot(a.x-b.x,a.y-b.y)||1;
+      zAt(d/Z.pinch.d,(a.x+b.x)/2,(a.y+b.y)/2); Z.pinch.d=d;
+    }else if(Z.ptr.size===1 && Z.s>1){
+      Z.x+=dx; Z.y+=dy; zClamp(); zApply(); img.classList.add('drag');
+    }
+  });
+  const up=e=>{
+    const had=Z.ptr.delete(e.pointerId); img.classList.remove('drag'); if(!had) return;
+    if(Z.ptr.size<2) Z.pinch=null;
+    if(e.type==='pointerup' && e.pointerType==='touch' && Z.moved<12 && Z.ptr.size===0){   // double-tap
+      const t=Date.now();
+      if(t-Z.lastTap<320 && Math.hypot(e.clientX-Z.tapX,e.clientY-Z.tapY)<30){ Z.lastTap=0; Z.s>1?zReset():zAt(2.5,e.clientX,e.clientY); }
+      else{ Z.lastTap=t; Z.tapX=e.clientX; Z.tapY=e.clientY; }
+    }
+  };
+  img.addEventListener('pointerup',up); img.addEventListener('pointercancel',up);
+  img.addEventListener('dblclick',e=>{ if(Z.type==='touch') return; Z.s>1?zReset():zAt(2.5,e.clientX,e.clientY); });
+}
+$('#lbMedia').addEventListener('wheel',e=>{
+  if(!Z.img) return;
+  e.preventDefault();
+  const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1);
+  zAt(Math.exp(-dy*(e.ctrlKey?.01:.002)),e.clientX,e.clientY);
+},{passive:false});
+
 let sx=null;
-$('#stage').addEventListener('touchstart',e=>{sx=e.target.closest('.m')?null:e.touches[0].clientX},{passive:true});
+$('#stage').addEventListener('touchstart',e=>{sx=(e.target.closest('.m')||Z.s>1||e.touches.length>1)?null:e.touches[0].clientX},{passive:true});
 $('#stage').addEventListener('touchend',e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx; sx=null; if(Math.abs(dx)>55) openLb(cur+(dx<0?1:-1)); });
 
 function renderComments(){
@@ -982,7 +1065,7 @@ function fillMove(p){
   const box=$('#mv'); box.hidden=!token; if(!token) return;
   const sel=$('#mvSel'), here=alb(p);
   sel.replaceChildren(...albumNames().filter(a=>a!==here).map(a=>el('option',{value:a,text:a})));
-  box.hidden=!sel.options.length;
+  $('#mvOther').hidden=!sel.options.length;
 }
 async function moveCopy(copy){
   const p=vis[cur], to=$('#mvSel').value; if(!p||!to) return;
@@ -1005,6 +1088,22 @@ async function moveCopy(copy){
   }catch(err){ toast(err.message); }
   btns.forEach(b=>b.disabled=false);
 }
+$('#mvDup').onclick=async()=>{
+  const p=vis[cur]; if(!p) return;
+  const btn=$('#mvDup'); btn.disabled=true;
+  try{
+    const newId=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    photos=await updateJson('photos.json',d=>{
+      d=d||[]; const i=d.findIndex(x=>x.id===p.id); if(i<0) return d;
+      const o=d[i], c={...o,id:newId,title:(o.title||'')?o.title+' (copie)':'(copie)'};
+      return [...d.slice(0,i),c,...d.slice(i)];                 // la copie se place juste avant l'originale
+    },'Duplique une photo');
+    renderGrid();
+    const i=vis.findIndex(x=>x.id===newId); if(i>=0) openLb(i);
+    toast('Copie créée : vous pouvez la retoucher.');
+  }catch(err){ toast(err.message); }
+  btn.disabled=false;
+};
 $('#mvMove').onclick=()=>moveCopy(false);
 $('#mvCopy').onclick=()=>moveCopy(true);
 
