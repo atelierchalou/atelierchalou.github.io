@@ -192,6 +192,12 @@ textarea.field{resize:vertical;min-height:84px}
 #cForm .pill{width:100%}
 .rt{margin-top:auto;padding-top:18px;border-top:1px solid var(--line)}
 .rt+.mv{margin-top:18px}
+.rcw{margin-top:auto;padding-top:18px;border-top:1px solid var(--line)}
+.rcw .pill{width:100%;text-align:center}
+.rcw+.rt{margin-top:18px}
+.rcw[hidden]{display:none}
+.rcw[hidden]+.rt{margin-top:auto}
+.rcw small{display:block;margin-top:8px;color:#6b665d;font-size:.7rem;line-height:1.4}
 .rt label.h{display:block;font-size:.66rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 .rt .st{font-size:.82rem;color:var(--text);margin:0 0 10px}
 .rt .st.no{color:#c99a8a}
@@ -225,6 +231,7 @@ textarea.field{resize:vertical;min-height:84px}
 .sheet .blank{display:inline-block;min-width:160px;border-bottom:1px solid #8a8479;height:1.1em;vertical-align:baseline}
 .sheet .sign{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:26px}
 .sheet .sign div{min-height:92px;border-top:1px solid #8a8479;padding-top:6px;font-size:.88rem;color:#6b665d}
+.chk[hidden]{display:none}
 .chk{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;font-size:.84rem;color:var(--muted);cursor:pointer}
 .chk input{margin-top:3px;accent-color:var(--gold)}
 .chk a{color:var(--gold)}
@@ -319,6 +326,10 @@ textarea.field{resize:vertical;min-height:84px}
       <p class="note">Les commentaires apparaissent après validation.</p>
     </form>
     </div>
+    <div class="rcw" id="rcw" hidden>
+      <button class="pill" type="button" id="recBtn">Recadrer cette photo</button>
+      <small>Remplace la photo en ligne. Impossible d'annuler.</small>
+    </div>
     <div class="rt" id="rt" hidden>
       <label class="h">Feuille de droit à l'image</label>
       <p class="st" id="rtState"></p>
@@ -403,6 +414,7 @@ textarea.field{resize:vertical;min-height:84px}
       <button type="button" data-r="0.8">4:5</button>
     </div>
     <div class="cropwrap"><div class="cstage" id="cropStage"><canvas id="cropCv"></canvas><div class="cbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i data-h="n" class="e1"></i><i data-h="s" class="e1"></i><i data-h="w" class="e1"></i><i data-h="e" class="e1"></i></div></div></div>
+    <label class="chk" id="cropSigRow" hidden><input type="checkbox" id="cropSig"><span>Remettre la signature « Chalou » en bas à droite (seulement si le cadrage l'a coupée).</span></label>
     <div class="crow">
       <div class="ctools">
         <button type="button" id="cropRotL" aria-label="Pivoter à gauche">↺ Pivoter</button>
@@ -551,7 +563,8 @@ const MAX_VIDEO=50*1024*1024, MAX_AUDIO=25*1024*1024;
 const AUD_EXT=['mp3','m4a','ogg','oga','wav','aac'];
 const extOf=f=>(f.name.split('.').pop()||'').toLowerCase();
 const fileB64=file=>new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result.split(',')[1]); fr.onerror=()=>rej(new Error('Lecture du fichier impossible.')); fr.readAsDataURL(file); });
-const thumbOf=p=>p.thumb||(p.type?null:p.src);
+const localUrl=new Map(), LU=u=>localUrl.get(u)||u;      // aperçus locaux en attendant que GitHub Pages republie
+const thumbOf=p=>p.thumb?LU(p.thumb):(p.type?null:LU(p.src));
 function parseVideoUrl(u){
   let url; try{ url=new URL(u.trim()); }catch{ return null; }
   const h=url.hostname.replace(/^www\./,''), parts=url.pathname.split('/').filter(Boolean);
@@ -773,16 +786,16 @@ function openLb(i){
     const src=embedSrc(p);
     media.append(el('div',{class:'m'},src?el('iframe',{src,allow:'autoplay; fullscreen; picture-in-picture',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',title:p.title||'Vidéo'}):null));
   }else{
-    const img=el('img',{alt:p.title||'Photo'}); img.src=thumbOf(p)||p.src; media.append(img);
-    if(p.thumb){ const full=new Image(); full.onload=()=>{ if(vis[cur]===p) img.src=p.src; }; full.src=p.src; }
+    const img=el('img',{alt:p.title||'Photo'}); img.src=thumbOf(p)||LU(p.src); media.append(img);
+    if(p.thumb){ const full=new Image(); full.onload=()=>{ if(vis[cur]===p) img.src=LU(p.src); }; full.src=LU(p.src); }
   }
   $('#lbTitle').textContent=p.title||'';
   $('#lbDate').textContent=fmtMonth(p.date);
   const d=$('#lbDesc'); d.textContent=p.desc||''; d.hidden=!p.desc;
   renderComments();
-  $('#delBtn').hidden=!token; fillMove(p); fillRights(p);
+  $('#delBtn').hidden=!token; fillMove(p); fillRights(p); $('#rcw').hidden=!token||!!p.type||!p.src||/^https?:/.test(p.src);
   $('#prev').hidden=$('#next').hidden=vis.length<2;
-  [1,-1].forEach(k=>{const q=vis[(cur+k+vis.length)%vis.length]; if(q&&!q.type) new Image().src=q.src;});
+  [1,-1].forEach(k=>{const q=vis[(cur+k+vis.length)%vis.length]; if(q&&!q.type) new Image().src=LU(q.src);});
   if(!lb.open){ lastFocus=document.activeElement; lb.showModal(); document.body.style.overflow='hidden'; $('#lbClose').focus({preventScroll:true}); }
   history.replaceState(null,'','#p/'+encodeURIComponent(p.id));
 }
@@ -822,6 +835,11 @@ $('#cForm').addEventListener('submit',async e=>{
   }catch(err){ toast(err.message); }
   btn.disabled=false;
 });
+async function delRepoFile(path){
+  const r=await gh(`contents/${path}${refQ}`); if(!r.ok) return;
+  const {sha}=await r.json();
+  await gh(`contents/${path}`,{method:'DELETE',body:JSON.stringify({message:`Supprime ${path}`,sha,...ref})});
+}
 $('#delBtn').onclick=async()=>{
   const p=vis[cur];
   if(!confirm('Supprimer définitivement cette photo ?')) return;
@@ -986,7 +1004,7 @@ function askToken(msg){
   });
 }
 $('#keyBtn').onclick=async()=>{
-  if(token){ setAuth(null); $('#delBtn').hidden=true; $('#mv').hidden=true; $('#rt').hidden=true; renderGrid(); toast('Déconnecté'); return; }
+  if(token){ setAuth(null); $('#delBtn').hidden=true; $('#mv').hidden=true; $('#rt').hidden=true; $('#rcw').hidden=true; renderGrid(); toast('Déconnecté'); return; }
   if(await askToken()){ toast('Connecté'); photos=await loadJson('photos.json',photos); rubs=await loadJson('rubriques.json',rubs); renderGrid(); }
 };
 $('#loginCancel').onclick=()=>loginDlg.close();
@@ -1010,7 +1028,7 @@ const upDlg=$('#upDlg'); let queue=[];
 $('#addBtn').onclick=()=>{ $('#consent').checked=false; $('#albumIn').value=view||''; $('#albumList').replaceChildren(...[...albums().keys()].map(a=>el('option',{value:a}))); queue=[]; $('#items').replaceChildren(); $('#upErr').textContent=$('#upStatus').textContent=''; $('#upOk').disabled=true; upDlg.showModal(); };
 $('#upCancel').onclick=()=>upDlg.close();
 function row(preview,x={}){
-  const title=el('input',{class:'field',placeholder:'Titre (ex. Lisbonne)',maxlength:'60'});
+  const title=el('input',{class:'field',placeholder:'Titre (facultatif)',maxlength:'60'});
   const date=el('input',{class:'field',type:'date',value:x.date||new Date().toISOString().slice(0,10)});
   const desc=el('input',{class:'field',placeholder:'Description (facultatif)',maxlength:'200'});
   if(x.title) title.value=x.title;
@@ -1050,6 +1068,38 @@ const drop=$('#drop');
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 
+/* ---------- Recadrer une photo déjà publiée ---------- */
+$('#recBtn').onclick=async()=>{
+  const p=vis[cur]; if(!p||p.type||!p.src||/^https?:/.test(p.src)) return;
+  const btn=$('#recBtn'); btn.disabled=true; btn.textContent='Chargement…';
+  try{
+    const r=await gh(`contents/${p.src}${refQ}`,{headers:{Accept:'application/vnd.github.raw+json'}});
+    if(!r.ok) throw new Error(await errMsg(r));
+    const file=new File([await r.blob()],'photo.jpg',{type:'image/jpeg'});
+    await openCrop({file,crop:null,onApply:(crop,sig)=>applyRecrop(p,file,crop,sig)});
+  }catch(err){ toast(err.message); }
+  btn.disabled=false; btn.textContent='Recadrer cette photo';
+};
+async function applyRecrop(p,file,crop,withSig){
+  if(!crop){ toast('Aucun changement.'); return; }
+  if(!confirm('Le recadrage remplace la photo en ligne et ne peut pas être annulé. Continuer ?')) return;
+  toast('Recadrage en cours…');
+  try{
+    const sig=withSig?await loadSignature(true):null;
+    const {full,thumb}=await prepare(file,sig,crop);
+    const v=Date.now().toString(36), src=`photos/${p.id}-${v}.jpg`, th=`thumbs/${p.id}-${v}.jpg`;
+    await putFile(src,full,'Recadre une photo'); await putFile(th,thumb,'Recadre une miniature');
+    const toUrl=b64=>URL.createObjectURL(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+    localUrl.set(src,toUrl(full)); localUrl.set(th,toUrl(thumb));
+    const old=[p.src,p.thumb];
+    photos=await updateJson('photos.json',d=>(d||[]).map(x=>x.id===p.id?{...x,src,thumb:th}:x),'Recadre une photo');
+    const used=new Set(); photos.forEach(x=>{ if(x.src) used.add(x.src); if(x.thumb) used.add(x.thumb); });
+    for(const path of new Set(old.filter(x=>x&&!/^https?:/.test(x)&&!used.has(x)))){ try{ await delRepoFile(path); }catch{} }
+    renderGrid(); const i=vis.findIndex(x=>x.id===p.id); if(i>=0) openLb(i);
+    toast('Photo recadrée');
+  }catch(err){ toast(err.message); }
+}
+
 /* ---------- Cadrage des photos ---------- */
 const cropDlg=$('#cropDlg'), cCv=$('#cropCv'), cBox=$('#cropBox'), cStage=$('#cropStage');
 let cq=null, cBmp=null, cRot=0, cRatio=null, cB={x:0,y:0,w:0,h:0}, cW=0, cH=0, cDrag=null;
@@ -1057,7 +1107,8 @@ const MINC=36;
 async function openCrop(item){
   cq=item; $('#upErr').textContent='';
   try{ cBmp=await createImageBitmap(item.file,{imageOrientation:'from-image'}); }
-  catch{ $('#upErr').textContent="Cette photo ne peut pas être cadrée par ce navigateur."; return; }
+  catch{ $('#upErr').textContent="Cette photo ne peut pas être cadrée par ce navigateur."; toast('Photo illisible pour le cadrage.'); return; }
+  $('#cropSigRow').hidden=!item.onApply; $('#cropSig').checked=false; $('#cropOk').textContent=item.onApply?'Appliquer à la photo en ligne':'Valider le cadrage';
   cRot=item.crop?item.crop.rot:0; cRatio=null;
   setCropRatioUI('free');
   cropDlg.showModal();
@@ -1109,6 +1160,7 @@ cropDlg.addEventListener('click',e=>{ if(e.target===cropDlg) cropDlg.close(); })
 $('#cropOk').onclick=()=>{
   const full=cRot===0 && cB.x<1 && cB.y<1 && cB.w>cW-2 && cB.h>cH-2;
   cq.crop=full?null:{rot:cRot,x:cB.x/cW,y:cB.y/cH,w:cB.w/cW,h:cB.h/cH};
+  if(cq.onApply){ const c=cq.crop, sg=$('#cropSig').checked, fn=cq.onApply; cropDlg.close(); fn(c,sg); return; }
   const pc=drawCrop(cBmp,cRot,cq.crop||{x:0,y:0,w:1,h:1,rot:0},1); // aperçu 128 px
   const k=128/Math.max(pc.width,pc.height), tiny=document.createElement('canvas');
   tiny.width=Math.round(pc.width*Math.min(1,k)); tiny.height=Math.round(pc.height*Math.min(1,k));
@@ -1170,8 +1222,8 @@ async function prepareVideo(file){
   return {thumb,b64};
 }
 let sigImg=null;
-async function loadSignature(){
-  if(!CONFIG.signature || !$('#wmChk').checked) return null;
+async function loadSignature(on=$('#wmChk').checked){
+  if(!CONFIG.signature || !on) return null;
   if(sigImg) return sigImg;
   sigImg=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error(`Signature introuvable (${CONFIG.signature}) : envoyez ce fichier dans le dépôt ou décochez l'option.`)); i.src=CONFIG.signature; });
   return sigImg;
@@ -1212,10 +1264,13 @@ $('#upForm').addEventListener('submit',async e=>{
     const added=[], albumName=normAlbum($('#albumIn').value);
     if(!albumName) throw new Error('Choisissez une rubrique.');
     if(depthOf(albumName)>MAX_DEPTH) throw new Error('Trois niveaux de rubriques au maximum.');
+    // sans titre : « nom de la rubrique + numéro », à la suite des numéros déjà utilisés
+    const leaf=leafOf(albumName), numRe=new RegExp('^'+leaf.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+' (\\d+)$','i');
+    let num=Math.max(0,...[...photos.filter(x=>alb(x)===albumName).map(x=>x.title||''),...queue.map(x=>x.title.value.trim())].map(t=>{ const m=numRe.exec(t); return m?+m[1]:0; }));
     for(let i=0;i<queue.length;i++){
       const q=queue[i]; st.textContent=`Envoi ${i+1} / ${queue.length}…`;
       const id=Date.now().toString(36)+i;
-      const base={id,album:albumName,title:q.title.value.trim(),date:q.date.value,desc:q.desc.value.trim()||undefined};
+      const base={id,album:albumName,title:q.title.value.trim()||`${leaf} ${++num}`,date:q.date.value,desc:q.desc.value.trim()||undefined};
       if(q.kind==='photo'){
         const {full,thumb}=await prepare(q.file,await loadSignature(),q.crop);
         await putFile(`photos/${id}.jpg`,full,'Ajoute une photo');
