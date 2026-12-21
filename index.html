@@ -135,6 +135,30 @@ textarea.field{resize:vertical;min-height:84px}
 .items{display:grid;gap:12px;margin-bottom:6px}
 .item{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center}
 .item img{width:64px;height:64px;object-fit:cover;border-radius:2px}
+.pvw{display:grid;gap:3px;justify-items:center}
+.pvw .cb{background:none;border:0;padding:2px 0;font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.pvw .cb.on::before{content:"✓ "}
+.cropcard{width:min(860px,calc(100vw - 20px));padding:22px}
+.ratios{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.ratios button,.ctools button{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:.78rem;color:var(--muted);transition:.2s}
+.ratios button:hover,.ctools button:hover{color:var(--text);border-color:var(--gold)}
+.ratios button.on{background:var(--gold);border-color:var(--gold);color:#1a1712}
+.cropwrap{display:grid;place-items:center;background:#0c0b0a;border-radius:4px;padding:16px;overflow:hidden;margin-bottom:12px;min-height:200px}
+.cstage{position:relative;line-height:0;user-select:none;-webkit-user-select:none;touch-action:none}
+.cstage canvas{display:block}
+.cbox{position:absolute;box-shadow:0 0 0 9999px rgba(8,8,7,.62);outline:1.5px solid #fff;cursor:move;touch-action:none;
+  background:linear-gradient(to right,transparent 33.2%,rgba(255,255,255,.35) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.35) 66.6%,transparent 66.8%),linear-gradient(to bottom,transparent 33.2%,rgba(255,255,255,.35) 33.3%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.35) 66.6%,transparent 66.8%)}
+.cbox i{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;touch-action:none}
+.cbox i::after{content:"";position:absolute;left:8px;top:8px;width:10px;height:10px;background:#fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.cbox[data-lock] i.e1{display:none}
+.cbox i[data-h=nw]{left:0;top:0;cursor:nwse-resize}.cbox i[data-h=ne]{left:100%;top:0;cursor:nesw-resize}
+.cbox i[data-h=sw]{left:0;top:100%;cursor:nesw-resize}.cbox i[data-h=se]{left:100%;top:100%;cursor:nwse-resize}
+.cbox i[data-h=n]{left:50%;top:0;cursor:ns-resize}.cbox i[data-h=s]{left:50%;top:100%;cursor:ns-resize}
+.cbox i[data-h=w]{left:0;top:50%;cursor:ew-resize}.cbox i[data-h=e]{left:100%;top:50%;cursor:ew-resize}
+.crow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.ctools{display:flex;flex-wrap:wrap;gap:6px}
+.cinfo{font-size:.74rem;color:var(--muted);margin:0 0 10px;min-height:1.1em}
+
 .item .field{margin:0 0 6px;padding:8px 10px;font-size:.85rem}
 .item .two{display:grid;grid-template-columns:1fr 150px;gap:6px}
 .item .two .field{margin:0}
@@ -363,6 +387,36 @@ textarea.field{resize:vertical;min-height:84px}
 </dialog>
 
 <!-- Droit à l'image -->
+<!-- Cadrage -->
+<dialog id="cropDlg">
+  <div class="card cropcard">
+    <h2>Cadrer la photo</h2>
+    <p class="cinfo" id="cropInfo"></p>
+    <div class="ratios" id="cropRatios">
+      <button type="button" data-r="free" class="on">Libre</button>
+      <button type="button" data-r="orig">Original</button>
+      <button type="button" data-r="1">Carré 1:1</button>
+      <button type="button" data-r="1.3333">4:3</button>
+      <button type="button" data-r="1.5">3:2</button>
+      <button type="button" data-r="1.7778">16:9</button>
+      <button type="button" data-r="0.8">4:5</button>
+    </div>
+    <div class="cropwrap"><div class="cstage" id="cropStage"><canvas id="cropCv"></canvas><div class="cbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i data-h="n" class="e1"></i><i data-h="s" class="e1"></i><i data-h="w" class="e1"></i><i data-h="e" class="e1"></i></div></div></div>
+    <div class="crow">
+      <div class="ctools">
+        <button type="button" id="cropRotL" aria-label="Pivoter à gauche">↺ Pivoter</button>
+        <button type="button" id="cropRotR" aria-label="Pivoter à droite">↻ Pivoter</button>
+        <button type="button" id="cropSwap">⇄ Portrait / paysage</button>
+        <button type="button" id="cropReset">Réinitialiser</button>
+      </div>
+      <div class="row" style="margin:0">
+        <button class="link" type="button" id="cropCancel">Annuler</button>
+        <button class="pill" type="button" id="cropOk">Valider le cadrage</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="rightsDlg">
   <div class="card wide">
     <div class="noprint">
@@ -949,8 +1003,12 @@ function addFiles(list){
     if(!isImg&&!isVid&&!isAud) return;
     if(isAud && f.size>MAX_AUDIO){ $('#upErr').textContent=`« ${f.name} » pèse ${Math.round(f.size/1048576)} Mo : maximum 25 Mo. Compressez-le en MP3 (128 kbit/s) ou raccourcissez-le.`; return; }
     if(isVid && f.size>MAX_VIDEO){ $('#upErr').textContent=`« ${f.name} » pèse ${Math.round(f.size/1048576)} Mo : maximum 50 Mo. Pour un film plus long, utilisez un lien YouTube, Vimeo ou Dailymotion.`; return; }
-    const pv=isImg?el('img',{src:URL.createObjectURL(f),alt:''}):el('div',{class:'vph',text:isAud?'Son':'Vidéo'});
-    queue.push({kind:isImg?'photo':isAud?'audio':'video',file:f,...row(pv,{date:new Date(f.lastModified).toISOString().slice(0,10)})});
+    let pv, cbtn=null;
+    if(isImg){ const img=el('img',{src:URL.createObjectURL(f),alt:''}); cbtn=el('button',{class:'cb',type:'button',text:'Cadrer'}); pv=el('div',{class:'pvw'},img,cbtn); }
+    else pv=el('div',{class:'vph',text:isAud?'Son':'Vidéo'});
+    const item={kind:isImg?'photo':isAud?'audio':'video',file:f,crop:null,...row(pv,{date:new Date(f.lastModified).toISOString().slice(0,10)})};
+    if(cbtn){ item.img=pv.firstChild; item.cbtn=cbtn; cbtn.onclick=()=>openCrop(item); }
+    queue.push(item);
   });
   $('#upOk').disabled=!queue.length;
 }
@@ -970,6 +1028,106 @@ const drop=$('#drop');
 ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+
+/* ---------- Cadrage des photos ---------- */
+const cropDlg=$('#cropDlg'), cCv=$('#cropCv'), cBox=$('#cropBox'), cStage=$('#cropStage');
+let cq=null, cBmp=null, cRot=0, cRatio=null, cB={x:0,y:0,w:0,h:0}, cW=0, cH=0, cDrag=null;
+const MINC=36;
+async function openCrop(item){
+  cq=item; $('#upErr').textContent='';
+  try{ cBmp=await createImageBitmap(item.file,{imageOrientation:'from-image'}); }
+  catch{ $('#upErr').textContent="Cette photo ne peut pas être cadrée par ce navigateur."; return; }
+  cRot=item.crop?item.crop.rot:0; cRatio=null;
+  setCropRatioUI('free');
+  cropDlg.showModal();
+  buildCropCanvas();
+  if(item.crop){ cB={x:item.crop.x*cW,y:item.crop.y*cH,w:item.crop.w*cW,h:item.crop.h*cH}; }
+  paintBox();
+}
+function buildCropCanvas(){
+  const odd=cRot%2===1, W=odd?cBmp.height:cBmp.width, H=odd?cBmp.width:cBmp.height;
+  const maxW=Math.min(window.innerWidth-90,800), maxH=Math.max(180,window.innerHeight-330);
+  const s=Math.min(maxW/W,maxH/H,1);
+  const c=drawCrop(cBmp,cRot,{x:0,y:0,w:1,h:1},s);
+  cCv.width=c.width; cCv.height=c.height; cCv.getContext('2d').drawImage(c,0,0);
+  cW=c.width; cH=c.height; cStage.style.width=cW+'px'; cStage.style.height=cH+'px';
+  cB={x:0,y:0,w:cW,h:cH}; applyRatio();
+}
+function setCropRatioUI(r){ document.querySelectorAll('#cropRatios button').forEach(b=>b.classList.toggle('on',b.dataset.r===r)); }
+function applyRatio(){
+  cBox.toggleAttribute('data-lock',!!cRatio);
+  if(cRatio){
+    const cx=cB.x+cB.w/2, cy=cB.y+cB.h/2;
+    let w=cW, h=w/cRatio; if(h>cH){ h=cH; w=h*cRatio; }
+    w=Math.min(w,cW); h=Math.min(h,cH);
+    cB={x:Math.min(Math.max(0,cx-w/2),cW-w),y:Math.min(Math.max(0,cy-h/2),cH-h),w,h};
+  }
+  paintBox();
+}
+function paintBox(){
+  Object.assign(cBox.style,{left:cB.x+'px',top:cB.y+'px',width:cB.w+'px',height:cB.h+'px'});
+  const odd=cRot%2===1, W=odd?cBmp.height:cBmp.width, H=odd?cBmp.width:cBmp.height;
+  const w=Math.round(cB.w/cW*W), h=Math.round(cB.h/cH*H), m=Math.min(1,2200/Math.max(w,h));
+  $('#cropInfo').textContent=`Résultat : ${Math.round(w*m)} × ${Math.round(h*m)} px`;
+}
+document.querySelectorAll('#cropRatios button').forEach(b=>b.onclick=()=>{
+  const r=b.dataset.r; setCropRatioUI(r);
+  if(r==='free') cRatio=null;
+  else if(r==='orig') cRatio=cW/cH;
+  else cRatio=parseFloat(r);
+  if(cRatio && r!=='orig' && ((cW>=cH)!==(cRatio>=1)) && r!=='1') cRatio=1/cRatio;   // suit l'orientation de la photo
+  applyRatio();
+});
+$('#cropSwap').onclick=()=>{ if(!cRatio){ cRatio=cB.w/cB.h; setCropRatioUI(''); } cRatio=1/cRatio; setCropRatioUI(''); applyRatio(); };
+$('#cropRotL').onclick=()=>{ cRot=(cRot+3)%4; cRatio=null; setCropRatioUI('free'); buildCropCanvas(); };
+$('#cropRotR').onclick=()=>{ cRot=(cRot+1)%4; cRatio=null; setCropRatioUI('free'); buildCropCanvas(); };
+$('#cropReset').onclick=()=>{ cRot=0; cRatio=null; setCropRatioUI('free'); buildCropCanvas(); };
+$('#cropCancel').onclick=()=>cropDlg.close();
+cropDlg.addEventListener('close',()=>{ cBmp=null; });
+cropDlg.addEventListener('click',e=>{ if(e.target===cropDlg) cropDlg.close(); });
+$('#cropOk').onclick=()=>{
+  const full=cRot===0 && cB.x<1 && cB.y<1 && cB.w>cW-2 && cB.h>cH-2;
+  cq.crop=full?null:{rot:cRot,x:cB.x/cW,y:cB.y/cH,w:cB.w/cW,h:cB.h/cH};
+  const pc=drawCrop(cBmp,cRot,cq.crop||{x:0,y:0,w:1,h:1,rot:0},1); // aperçu 128 px
+  const k=128/Math.max(pc.width,pc.height), tiny=document.createElement('canvas');
+  tiny.width=Math.round(pc.width*Math.min(1,k)); tiny.height=Math.round(pc.height*Math.min(1,k));
+  tiny.getContext('2d').drawImage(pc,0,0,tiny.width,tiny.height);
+  cq.img.src=tiny.toDataURL('image/jpeg',.8);
+  cq.cbtn.classList.toggle('on',!!cq.crop); cq.cbtn.textContent=cq.crop?'Cadrée':'Cadrer';
+  cropDlg.close();
+};
+cStage.addEventListener('pointerdown',e=>{
+  const h=e.target.dataset&&e.target.dataset.h, inBox=e.target===cBox;
+  if(!h&&!inBox) return;
+  e.preventDefault(); cStage.setPointerCapture(e.pointerId);
+  const r=cStage.getBoundingClientRect();
+  cDrag={mode:h||'move',sx:e.clientX,sy:e.clientY,b:{...cB},r};
+});
+cStage.addEventListener('pointermove',e=>{
+  if(!cDrag) return;
+  const {mode,b}=cDrag, dx=e.clientX-cDrag.sx, dy=e.clientY-cDrag.sy, clamp=(v,a,z)=>Math.min(Math.max(v,a),z);
+  if(mode==='move'){
+    cB={...b,x:clamp(b.x+dx,0,cW-b.w),y:clamp(b.y+dy,0,cH-b.h)};
+  }else if(cRatio){                                    // coin avec ratio verrouillé
+    const left=mode.includes('w'), top=mode.includes('n');
+    const ax=left?b.x+b.w:b.x, ay=top?b.y+b.h:b.y;
+    const px=clamp((left?b.x:b.x+b.w)+dx,0,cW), py=clamp((top?b.y:b.y+b.h)+dy,0,cH);
+    const availW=left?ax:cW-ax, availH=top?ay:cH-ay;
+    let w=Math.abs(px-ax), h=Math.abs(py-ay);
+    w=Math.max(w,h*cRatio); w=Math.min(w,availW,availH*cRatio); w=Math.max(w,MINC);
+    h=w/cRatio;
+    cB={x:left?ax-w:ax,y:top?ay-h:ay,w,h};
+  }else{                                               // libre : bords indépendants
+    let l=b.x, t=b.y, rr=b.x+b.w, bb=b.y+b.h;
+    if(mode.includes('w')) l=clamp(b.x+dx,0,rr-MINC);
+    if(mode.includes('e')) rr=clamp(b.x+b.w+dx,l+MINC,cW);
+    if(mode.includes('n')) t=clamp(b.y+dy,0,bb-MINC);
+    if(mode.includes('s')) bb=clamp(b.y+b.h+dy,t+MINC,cH);
+    cB={x:l,y:t,w:rr-l,h:bb-t};
+  }
+  paintBox();
+});
+['pointerup','pointercancel'].forEach(t=>cStage.addEventListener(t,()=>{ cDrag=null; }));
 
 async function prepareVideo(file){
   const url=URL.createObjectURL(file), v=document.createElement('video');
@@ -997,12 +1155,26 @@ async function loadSignature(){
   sigImg=await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error(`Signature introuvable (${CONFIG.signature}) : envoyez ce fichier dans le dépôt ou décochez l'option.`)); i.src=CONFIG.signature; });
   return sigImg;
 }
-async function prepare(file,sig){
+/* dessine la photo pivotée (rot × 90°) et recadrée (cr en proportions 0-1), à l'échelle s */
+function drawCrop(bmp,rot,cr,s){
+  const odd=rot%2===1, W=odd?bmp.height:bmp.width, H=odd?bmp.width:bmp.height;
+  const rx=cr.x*W, ry=cr.y*H, rw=cr.w*W, rh=cr.h*H;
+  const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(rw*s)); c.height=Math.max(1,Math.round(rh*s));
+  const x=c.getContext('2d'); x.imageSmoothingQuality='high';
+  x.scale(c.width/rw,c.height/rh); x.translate(-rx,-ry);
+  if(rot===1){ x.translate(bmp.height,0); x.rotate(Math.PI/2); }
+  else if(rot===2){ x.translate(bmp.width,bmp.height); x.rotate(Math.PI); }
+  else if(rot===3){ x.translate(0,bmp.width); x.rotate(-Math.PI/2); }
+  x.drawImage(bmp,0,0);
+  return c;
+}
+async function prepare(file,sig,crop){
   const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
+  const rot=crop?crop.rot:0, cr=crop||{x:0,y:0,w:1,h:1};
   const make=(max,q)=>{
-    const s=Math.min(1,max/Math.max(bmp.width,bmp.height)), c=document.createElement('canvas');
-    c.width=Math.round(bmp.width*s); c.height=Math.round(bmp.height*s);
-    const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(bmp,0,0,c.width,c.height);
+    const odd=rot%2===1, W=(odd?bmp.height:bmp.width)*cr.w, H=(odd?bmp.width:bmp.height)*cr.h;
+    const s=Math.min(1,max/Math.max(W,H)), c=drawCrop(bmp,rot,cr,s);
+    const x=c.getContext('2d');
     if(sig){                                    // signature en bas à droite, discrète
       const w=Math.max(c.width,c.height*.6)*.15, h=w*sig.naturalHeight/sig.naturalWidth, m=Math.min(c.width,c.height)*.035;
       x.save(); x.globalAlpha=.88; x.shadowColor='rgba(0,0,0,.5)'; x.shadowBlur=Math.max(2,w*.02); x.shadowOffsetY=Math.max(1,w*.006);
@@ -1022,7 +1194,7 @@ $('#upForm').addEventListener('submit',async e=>{
       const id=Date.now().toString(36)+i;
       const base={id,album:albumName,title:q.title.value.trim(),date:q.date.value,desc:q.desc.value.trim()||undefined};
       if(q.kind==='photo'){
-        const {full,thumb}=await prepare(q.file,await loadSignature());
+        const {full,thumb}=await prepare(q.file,await loadSignature(),q.crop);
         await putFile(`photos/${id}.jpg`,full,'Ajoute une photo');
         await putFile(`thumbs/${id}.jpg`,thumb,'Ajoute une miniature');
         added.push({...base,src:`photos/${id}.jpg`,thumb:`thumbs/${id}.jpg`});
