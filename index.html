@@ -157,6 +157,20 @@ textarea.field{resize:vertical;min-height:84px}
 .cbox i[data-h=w]{left:0;top:50%;cursor:ew-resize}.cbox i[data-h=e]{left:100%;top:50%;cursor:ew-resize}
 .crow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .ctools{display:flex;flex-wrap:wrap;gap:6px}
+.hint{font-size:.72rem;color:#6b665d;margin:0 0 10px}
+.fxbox{margin:0 0 12px;border:1px solid var(--line);border-radius:4px;padding:0 12px}
+.fxbox summary{cursor:pointer;padding:11px 0;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.fxbox[open] summary{border-bottom:1px solid var(--line);margin-bottom:12px}
+.fxp{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.fxp button,.fxt button{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.76rem;color:var(--muted);transition:.2s}
+.fxp button:hover,.fxt button:hover{color:var(--text);border-color:var(--gold)}
+.fxp button.on{background:var(--gold);border-color:var(--gold);color:#1a1712}
+.fxg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 22px;margin-bottom:12px}
+.fxr{display:block;font-size:.76rem;color:var(--muted)}
+.fxr span{display:flex;justify-content:space-between;margin-bottom:2px}
+.fxr b{font-weight:400;color:var(--text);font-variant-numeric:tabular-nums}
+.fxr input{width:100%;accent-color:var(--gold)}
+.fxt{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:12px}
 .cinfo{font-size:.74rem;color:var(--muted);margin:0 0 10px;min-height:1.1em}
 
 .item .field{margin:0 0 6px;padding:8px 10px;font-size:.85rem}
@@ -327,7 +341,7 @@ textarea.field{resize:vertical;min-height:84px}
     </form>
     </div>
     <div class="rcw" id="rcw" hidden>
-      <button class="pill" type="button" id="recBtn">Recadrer cette photo</button>
+      <button class="pill" type="button" id="recBtn">Recadrer et retoucher</button>
       <small>Remplace la photo en ligne. Impossible d'annuler.</small>
     </div>
     <div class="rt" id="rt" hidden>
@@ -402,7 +416,7 @@ textarea.field{resize:vertical;min-height:84px}
 <!-- Cadrage -->
 <dialog id="cropDlg">
   <div class="card cropcard">
-    <h2>Cadrer la photo</h2>
+    <h2>Cadrer et retoucher la photo</h2>
     <p class="cinfo" id="cropInfo"></p>
     <div class="ratios" id="cropRatios">
       <button type="button" data-r="free" class="on">Libre</button>
@@ -413,7 +427,13 @@ textarea.field{resize:vertical;min-height:84px}
       <button type="button" data-r="1.7778">16:9</button>
       <button type="button" data-r="0.8">4:5</button>
     </div>
+    <p class="hint">Mode libre : maintenez la touche Maj pour garder les proportions du cadre.</p>
     <div class="cropwrap"><div class="cstage" id="cropStage"><canvas id="cropCv"></canvas><div class="cbox" id="cropBox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i><i data-h="n" class="e1"></i><i data-h="s" class="e1"></i><i data-h="w" class="e1"></i><i data-h="e" class="e1"></i></div></div></div>
+    <details class="fxbox" id="fxBox"><summary>Effets et retouches</summary>
+      <div class="fxp" id="fxPresets"></div>
+      <div class="fxg" id="fxSliders"></div>
+      <div class="fxt"><button type="button" id="fxCmp">Maintenir pour voir l'original</button><button type="button" id="fxReset">Effacer les effets</button></div>
+    </details>
     <label class="chk" id="cropSigRow" hidden><input type="checkbox" id="cropSig"><span>Remettre la signature « Chalou » en bas à droite (seulement si le cadrage l'a coupée).</span></label>
     <div class="crow">
       <div class="ctools">
@@ -1043,7 +1063,7 @@ function addFiles(list){
     if(isAud && f.size>MAX_AUDIO){ $('#upErr').textContent=`« ${f.name} » pèse ${Math.round(f.size/1048576)} Mo : maximum 25 Mo. Compressez-le en MP3 (128 kbit/s) ou raccourcissez-le.`; return; }
     if(isVid && f.size>MAX_VIDEO){ $('#upErr').textContent=`« ${f.name} » pèse ${Math.round(f.size/1048576)} Mo : maximum 50 Mo. Pour un film plus long, utilisez un lien YouTube, Vimeo ou Dailymotion.`; return; }
     let pv, cbtn=null;
-    if(isImg){ const img=el('img',{src:URL.createObjectURL(f),alt:''}); cbtn=el('button',{class:'cb',type:'button',text:'Cadrer'}); pv=el('div',{class:'pvw'},img,cbtn); }
+    if(isImg){ const img=el('img',{src:URL.createObjectURL(f),alt:''}); cbtn=el('button',{class:'cb',type:'button',text:'Cadrer · Effets'}); pv=el('div',{class:'pvw'},img,cbtn); }
     else pv=el('div',{class:'vph',text:isAud?'Son':'Vidéo'});
     const item={kind:isImg?'photo':isAud?'audio':'video',file:f,crop:null,...row(pv,{date:new Date(f.lastModified).toISOString().slice(0,10)})};
     if(cbtn){ item.img=pv.firstChild; item.cbtn=cbtn; cbtn.onclick=()=>openCrop(item); }
@@ -1068,6 +1088,51 @@ const drop=$('#drop');
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 
+/* ---------- Effets (retouches calculées pixel par pixel : fonctionne sur tous les navigateurs) ---------- */
+const FX0={bri:0,con:0,sat:0,warm:0,sepia:0,sharp:0,vig:0,lo:0,hi:255};
+const FX_SLIDERS=[['bri','Luminosité',-100,100],['con','Contraste',-100,100],['sat','Saturation',-100,100],['warm','Chaleur',-100,100],['sepia','Sépia',0,100],['sharp','Netteté',0,100],['vig','Vignette',0,100]];
+const FX_PRESETS=[['none','Original',{}],['auto','Auto',{auto:1}],['bw','Noir et blanc',{sat:-100,con:12}],['sepia','Sépia',{sat:-100,sepia:75,con:6}],
+  ['vivid','Vif',{sat:32,con:14,sharp:20}],['soft','Doux',{con:-14,bri:6,sat:-8}],['warm','Chaud',{warm:38,sat:8}],['cold','Froid',{warm:-38}],['film','Film',{con:-8,sat:-18,warm:12,vig:30,bri:4}]];
+const fxNeutral=f=>!f||(!f.bri&&!f.con&&!f.sat&&!f.warm&&!f.sepia&&!f.sharp&&!f.vig&&f.lo===0&&f.hi===255);
+function applyFx(c,f){
+  if(fxNeutral(f)) return;
+  const w=c.width, h=c.height, x=c.getContext('2d'), id=x.getImageData(0,0,w,h), d=id.data;
+  const lv=255/Math.max(30,f.hi-f.lo), bri=f.bri*1.6, cc=f.con*2.2, k=(259*(cc+255))/(255*(259-cc)), sat=1+f.sat/100, wm=f.warm*.45, sp=f.sepia/100;
+  for(let i=0;i<d.length;i+=4){
+    let r=(d[i]-f.lo)*lv, g=(d[i+1]-f.lo)*lv, b=(d[i+2]-f.lo)*lv;
+    r+=bri+wm; g+=bri; b+=bri-wm;
+    r=(r-128)*k+128; g=(g-128)*k+128; b=(b-128)*k+128;
+    const l=.299*r+.587*g+.114*b;
+    r=l+(r-l)*sat; g=l+(g-l)*sat; b=l+(b-l)*sat;
+    if(sp){ const sr=.393*r+.769*g+.189*b, sg=.349*r+.686*g+.168*b, sb=.272*r+.534*g+.131*b; r+=(sr-r)*sp; g+=(sg-g)*sp; b+=(sb-b)*sp; }
+    d[i]=r<0?0:r>255?255:r; d[i+1]=g<0?0:g>255?255:g; d[i+2]=b<0?0:b>255?255:b;
+  }
+  if(f.sharp>0){                                   // netteté : accentue l'écart avec un flou 3×3
+    const src=new Uint8ClampedArray(d), a=f.sharp/100*1.1, st=w*4;
+    for(let yy=1;yy<h-1;yy++) for(let xx=1;xx<w-1;xx++){
+      const p=yy*st+xx*4;
+      for(let ch=0;ch<3;ch++){
+        const q=p+ch, blur=(src[q-st-4]+src[q-st]+src[q-st+4]+src[q-4]+src[q]+src[q+4]+src[q+st-4]+src[q+st]+src[q+st+4])/9;
+        const v=src[q]+(src[q]-blur)*a; d[q]=v<0?0:v>255?255:v;
+      }
+    }
+  }
+  x.putImageData(id,0,0);
+  if(f.vig>0){                                     // vignette : coins assombris
+    const g=x.createRadialGradient(w/2,h/2,Math.min(w,h)*.28,w/2,h/2,Math.hypot(w,h)/2);
+    g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,`rgba(0,0,0,${(f.vig/100*.75).toFixed(2)})`);
+    x.fillStyle=g; x.fillRect(0,0,w,h);
+  }
+}
+function autoLevels(c){                            // étire l'histogramme (0,5 % – 99,5 %)
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data, hist=new Uint32Array(256);
+  for(let i=0;i<d.length;i+=4) hist[Math.round(.299*d[i]+.587*d[i+1]+.114*d[i+2])]++;
+  const n=d.length/4; let a=0,lo=0,hi=255;
+  for(let v=0;v<256;v++){ a+=hist[v]; if(a>=n*.005){ lo=v; break; } }
+  a=0; for(let v=255;v>=0;v--){ a+=hist[v]; if(a>=n*.005){ hi=v; break; } }
+  return hi-lo<30?{lo:0,hi:255}:{lo,hi};
+}
+
 /* ---------- Recadrer une photo déjà publiée ---------- */
 $('#recBtn').onclick=async()=>{
   const p=vis[cur]; if(!p||p.type||!p.src||/^https?:/.test(p.src)) return;
@@ -1076,17 +1141,17 @@ $('#recBtn').onclick=async()=>{
     const r=await gh(`contents/${p.src}${refQ}`,{headers:{Accept:'application/vnd.github.raw+json'}});
     if(!r.ok) throw new Error(await errMsg(r));
     const file=new File([await r.blob()],'photo.jpg',{type:'image/jpeg'});
-    await openCrop({file,crop:null,onApply:(crop,sig)=>applyRecrop(p,file,crop,sig)});
+    await openCrop({file,crop:null,onApply:(crop,sig,fx)=>applyRecrop(p,file,crop,sig,fx)});
   }catch(err){ toast(err.message); }
-  btn.disabled=false; btn.textContent='Recadrer cette photo';
+  btn.disabled=false; btn.textContent='Recadrer et retoucher';
 };
-async function applyRecrop(p,file,crop,withSig){
-  if(!crop){ toast('Aucun changement.'); return; }
-  if(!confirm('Le recadrage remplace la photo en ligne et ne peut pas être annulé. Continuer ?')) return;
-  toast('Recadrage en cours…');
+async function applyRecrop(p,file,crop,withSig,fx){
+  if(!crop&&fxNeutral(fx)){ toast('Aucun changement.'); return; }
+  if(!confirm('Cette modification remplace la photo en ligne et ne peut pas être annulée. Continuer ?')) return;
+  toast('Traitement en cours…');
   try{
     const sig=withSig?await loadSignature(true):null;
-    const {full,thumb}=await prepare(file,sig,crop);
+    const {full,thumb}=await prepare(file,sig,crop,fx);
     const v=Date.now().toString(36), src=`photos/${p.id}-${v}.jpg`, th=`thumbs/${p.id}-${v}.jpg`;
     await putFile(src,full,'Recadre une photo'); await putFile(th,thumb,'Recadre une miniature');
     const toUrl=b64=>URL.createObjectURL(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
@@ -1096,23 +1161,23 @@ async function applyRecrop(p,file,crop,withSig){
     const used=new Set(); photos.forEach(x=>{ if(x.src) used.add(x.src); if(x.thumb) used.add(x.thumb); });
     for(const path of new Set(old.filter(x=>x&&!/^https?:/.test(x)&&!used.has(x)))){ try{ await delRepoFile(path); }catch{} }
     renderGrid(); const i=vis.findIndex(x=>x.id===p.id); if(i>=0) openLb(i);
-    toast('Photo recadrée');
+    toast('Photo modifiée');
   }catch(err){ toast(err.message); }
 }
 
 /* ---------- Cadrage des photos ---------- */
 const cropDlg=$('#cropDlg'), cCv=$('#cropCv'), cBox=$('#cropBox'), cStage=$('#cropStage');
-let cq=null, cBmp=null, cRot=0, cRatio=null, cB={x:0,y:0,w:0,h:0}, cW=0, cH=0, cDrag=null;
+let cFx={...FX0}, cBase=null, cq=null, cBmp=null, cRot=0, cRatio=null, cB={x:0,y:0,w:0,h:0}, cW=0, cH=0, cDrag=null;
 const MINC=36;
 async function openCrop(item){
   cq=item; $('#upErr').textContent='';
   try{ cBmp=await createImageBitmap(item.file,{imageOrientation:'from-image'}); }
   catch{ $('#upErr').textContent="Cette photo ne peut pas être cadrée par ce navigateur."; toast('Photo illisible pour le cadrage.'); return; }
   $('#cropSigRow').hidden=!item.onApply; $('#cropSig').checked=false; $('#cropOk').textContent=item.onApply?'Appliquer à la photo en ligne':'Valider le cadrage';
-  cRot=item.crop?item.crop.rot:0; cRatio=null;
+  cRot=item.crop?item.crop.rot:0; cRatio=null; cFx={...FX0,...(item.fx||{})};
   setCropRatioUI('free');
   cropDlg.showModal();
-  buildCropCanvas();
+  buildCropCanvas(); buildFxUI(); $('#fxBox').open=!fxNeutral(cFx);
   if(item.crop){ cB={x:item.crop.x*cW,y:item.crop.y*cH,w:item.crop.w*cW,h:item.crop.h*cH}; }
   paintBox();
 }
@@ -1121,10 +1186,42 @@ function buildCropCanvas(){
   const maxW=Math.min(window.innerWidth-90,800), maxH=Math.max(180,window.innerHeight-330);
   const s=Math.min(maxW/W,maxH/H,1);
   const c=drawCrop(cBmp,cRot,{x:0,y:0,w:1,h:1},s);
-  cCv.width=c.width; cCv.height=c.height; cCv.getContext('2d').drawImage(c,0,0);
+  cBase=c; cCv.width=c.width; cCv.height=c.height; paintPreview();
   cW=c.width; cH=c.height; cStage.style.width=cW+'px'; cStage.style.height=cH+'px';
   cB={x:0,y:0,w:cW,h:cH}; applyRatio();
 }
+function paintPreview(orig){
+  cCv.getContext('2d').drawImage(cBase,0,0);
+  if(!orig) applyFx(cCv,cFx);
+}
+let fxRaf=0; const fxLater=()=>{ cancelAnimationFrame(fxRaf); fxRaf=requestAnimationFrame(()=>paintPreview()); };
+function buildFxUI(){
+  const ps=$('#fxPresets'), sl=$('#fxSliders'); ps.replaceChildren(); sl.replaceChildren();
+  FX_PRESETS.forEach(([id,label,v])=>{
+    const b=el('button',{type:'button',text:label,'data-p':id});
+    b.onclick=()=>{
+      cFx={...FX0,...v};
+      if(v.auto){ cFx={...FX0,...autoLevels(cBase),sat:10,con:6,sharp:15}; }
+      syncFx(id); paintPreview();
+    };
+    ps.append(b);
+  });
+  FX_SLIDERS.forEach(([k,label,min,max])=>{
+    const inp=el('input',{type:'range',min,max,step:1,value:cFx[k],'data-k':k}), val=el('b',{text:cFx[k]});
+    inp.oninput=()=>{ cFx[k]=+inp.value; val.textContent=inp.value; syncFx(null); fxLater(); };
+    inp.ondblclick=()=>{ cFx[k]=0; inp.value=0; val.textContent=0; fxLater(); };
+    sl.append(el('label',{class:'fxr'},el('span',{},label,val),inp));
+  });
+  syncFx(fxNeutral(cFx)?'none':null);
+}
+function syncFx(active){
+  document.querySelectorAll('#fxPresets button').forEach(b=>b.classList.toggle('on',b.dataset.p===active));
+  document.querySelectorAll('#fxSliders input').forEach(i=>{ i.value=cFx[i.dataset.k]; i.previousSibling&&0; i.parentNode.querySelector('b').textContent=cFx[i.dataset.k]; });
+}
+$('#fxReset').onclick=()=>{ cFx={...FX0}; syncFx('none'); paintPreview(); };
+const fxCmp=$('#fxCmp');
+fxCmp.addEventListener('pointerdown',e=>{ e.preventDefault(); fxCmp.setPointerCapture(e.pointerId); paintPreview(true); });
+['pointerup','pointercancel'].forEach(t=>fxCmp.addEventListener(t,()=>paintPreview()));
 function setCropRatioUI(r){ document.querySelectorAll('#cropRatios button').forEach(b=>b.classList.toggle('on',b.dataset.r===r)); }
 function applyRatio(){
   cBox.toggleAttribute('data-lock',!!cRatio);
@@ -1160,13 +1257,15 @@ cropDlg.addEventListener('click',e=>{ if(e.target===cropDlg) cropDlg.close(); })
 $('#cropOk').onclick=()=>{
   const full=cRot===0 && cB.x<1 && cB.y<1 && cB.w>cW-2 && cB.h>cH-2;
   cq.crop=full?null:{rot:cRot,x:cB.x/cW,y:cB.y/cH,w:cB.w/cW,h:cB.h/cH};
-  if(cq.onApply){ const c=cq.crop, sg=$('#cropSig').checked, fn=cq.onApply; cropDlg.close(); fn(c,sg); return; }
-  const pc=drawCrop(cBmp,cRot,cq.crop||{x:0,y:0,w:1,h:1,rot:0},1); // aperçu 128 px
-  const k=128/Math.max(pc.width,pc.height), tiny=document.createElement('canvas');
-  tiny.width=Math.round(pc.width*Math.min(1,k)); tiny.height=Math.round(pc.height*Math.min(1,k));
+  cq.fx=fxNeutral(cFx)?null:{...cFx};
+  if(cq.onApply){ const c=cq.crop, sg=$('#cropSig').checked, fn=cq.onApply, fx=cq.fx; cropDlg.close(); fn(c,sg,fx); return; }
+  const pc=drawCrop(cBmp,cRot,cq.crop||{x:0,y:0,w:1,h:1,rot:0},Math.min(1,160/Math.max(cBmp.width,cBmp.height))); // aperçu
+  applyFx(pc,cq.fx);
+  const k=Math.min(1,128/Math.max(pc.width,pc.height)), tiny=document.createElement('canvas');
+  tiny.width=Math.max(1,Math.round(pc.width*k)); tiny.height=Math.max(1,Math.round(pc.height*k));
   tiny.getContext('2d').drawImage(pc,0,0,tiny.width,tiny.height);
   cq.img.src=tiny.toDataURL('image/jpeg',.8);
-  cq.cbtn.classList.toggle('on',!!cq.crop); cq.cbtn.textContent=cq.crop?'Cadrée':'Cadrer';
+  cq.cbtn.classList.toggle('on',!!(cq.crop||cq.fx)); cq.cbtn.textContent=cq.crop&&cq.fx?'Cadrée · Effets':cq.crop?'Cadrée':cq.fx?'Effets':'Cadrer · Effets';
   cropDlg.close();
 };
 cStage.addEventListener('pointerdown',e=>{
@@ -1181,14 +1280,24 @@ cStage.addEventListener('pointermove',e=>{
   const {mode,b}=cDrag, dx=e.clientX-cDrag.sx, dy=e.clientY-cDrag.sy, clamp=(v,a,z)=>Math.min(Math.max(v,a),z);
   if(mode==='move'){
     cB={...b,x:clamp(b.x+dx,0,cW-b.w),y:clamp(b.y+dy,0,cH-b.h)};
-  }else if(cRatio){                                    // coin avec ratio verrouillé
+  }else if((cRatio||e.shiftKey) && mode.length===1){   // bord + Maj : proportions gardées, centré sur l'autre axe
+    const r=cRatio||b.w/b.h, cx=b.x+b.w/2, cy=b.y+b.h/2;
+    let w=b.w, h=b.h;
+    if(mode==='e') w=clamp(b.w+dx,MINC,cW-b.x); else if(mode==='w') w=clamp(b.w-dx,MINC,b.x+b.w);
+    else if(mode==='s') h=clamp(b.h+dy,MINC,cH-b.y); else h=clamp(b.h-dy,MINC,b.y+b.h);
+    if(mode==='e'||mode==='w'){ h=w/r; if(h>cH){ h=cH; w=h*r; } }
+    else { w=h*r; if(w>cW){ w=cW; h=w/r; } }
+    const x=mode==='e'?b.x:mode==='w'?b.x+b.w-w:cx-w/2, y=mode==='s'?b.y:mode==='n'?b.y+b.h-h:cy-h/2;
+    cB={x:clamp(x,0,cW-w),y:clamp(y,0,cH-h),w,h};
+  }else if(cRatio||e.shiftKey){                        // coin avec ratio verrouillé (ou Maj)
+    const lockR=cRatio||b.w/b.h;
     const left=mode.includes('w'), top=mode.includes('n');
     const ax=left?b.x+b.w:b.x, ay=top?b.y+b.h:b.y;
     const px=clamp((left?b.x:b.x+b.w)+dx,0,cW), py=clamp((top?b.y:b.y+b.h)+dy,0,cH);
     const availW=left?ax:cW-ax, availH=top?ay:cH-ay;
     let w=Math.abs(px-ax), h=Math.abs(py-ay);
-    w=Math.max(w,h*cRatio); w=Math.min(w,availW,availH*cRatio); w=Math.max(w,MINC);
-    h=w/cRatio;
+    w=Math.max(w,h*lockR); w=Math.min(w,availW,availH*lockR); w=Math.max(w,MINC);
+    h=w/lockR;
     cB={x:left?ax-w:ax,y:top?ay-h:ay,w,h};
   }else{                                               // libre : bords indépendants
     let l=b.x, t=b.y, rr=b.x+b.w, bb=b.y+b.h;
@@ -1241,12 +1350,13 @@ function drawCrop(bmp,rot,cr,s){
   x.drawImage(bmp,0,0);
   return c;
 }
-async function prepare(file,sig,crop){
+async function prepare(file,sig,crop,fx){
   const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
   const rot=crop?crop.rot:0, cr=crop||{x:0,y:0,w:1,h:1};
   const make=(max,q)=>{
     const odd=rot%2===1, W=(odd?bmp.height:bmp.width)*cr.w, H=(odd?bmp.width:bmp.height)*cr.h;
     const s=Math.min(1,max/Math.max(W,H)), c=drawCrop(bmp,rot,cr,s);
+    applyFx(c,fx);
     const x=c.getContext('2d');
     if(sig){                                    // signature en bas à droite, discrète
       const w=Math.max(c.width,c.height*.6)*.15, h=w*sig.naturalHeight/sig.naturalWidth, m=Math.min(c.width,c.height)*.035;
@@ -1272,7 +1382,7 @@ $('#upForm').addEventListener('submit',async e=>{
       const id=Date.now().toString(36)+i;
       const base={id,album:albumName,title:q.title.value.trim()||`${leaf} ${++num}`,date:q.date.value,desc:q.desc.value.trim()||undefined};
       if(q.kind==='photo'){
-        const {full,thumb}=await prepare(q.file,await loadSignature(),q.crop);
+        const {full,thumb}=await prepare(q.file,await loadSignature(),q.crop,q.fx);
         await putFile(`photos/${id}.jpg`,full,'Ajoute une photo');
         await putFile(`thumbs/${id}.jpg`,thumb,'Ajoute une miniature');
         added.push({...base,src:`photos/${id}.jpg`,thumb:`thumbs/${id}.jpg`});
