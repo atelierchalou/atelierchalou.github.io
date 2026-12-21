@@ -353,7 +353,8 @@ textarea.field{resize:vertical;min-height:84px}
 <dialog id="rubDlg">
   <form class="card" id="rubForm">
     <h2 id="rubTitle">Nouvelle rubrique</h2>
-    <p id="rubMsg">Elle apparaît sur la page d'accueil, même sans photo. Vous pourrez y ajouter, déplacer ou copier des photos ensuite.</p>
+    <p id="rubMsg">Elle apparaît même sans photo. Choisissez où la ranger : à la racine, ou dans une autre rubrique (sous-rubrique).</p>
+    <select class="field" id="rubParent"></select>
     <input class="field" id="rubIn" placeholder="Nom de la rubrique (ex. Portraits)" maxlength="40" required>
     <p class="err" id="rubErr"></p>
     <div class="row">
@@ -368,7 +369,7 @@ textarea.field{resize:vertical;min-height:84px}
   <form class="card" id="upForm">
     <h2>Ajouter des photos, vidéos ou sons</h2>
     <p>Les photos sont redimensionnées et leurs données GPS/EXIF retirées avant l'envoi.</p>
-    <input class="field" id="albumIn" list="albumList" placeholder="Album (choisir ou créer, ex. Voyages)" maxlength="40" required>
+    <input class="field" id="albumIn" list="albumList" placeholder="Album (ex. Voyages ou Voyages / Italie)" maxlength="80" required>
     <datalist id="albumList"></datalist>
     <label class="drop" id="drop">Choisir ou déposer des photos, de petites vidéos (MP4, 50 Mo max) ou des sons (MP3, 25 Mo max)
       <input type="file" id="files" accept="image/*,video/mp4,video/webm,video/quicktime,audio/*,.mp3,.m4a,.ogg,.wav,.aac" multiple>
@@ -668,12 +669,19 @@ function countLabel(list){
 }
 
 /* ---------- Grille ---------- */
-function albums(){
-  const m=new Map();
-  photos.forEach(p=>{ const a=alb(p); if(!m.has(a)) m.set(a,[]); m.get(a).push(p); });
-  rubs.forEach(a=>{ if(!m.has(a)) m.set(a,[]); });   // rubriques vides
+const SEP=' / ', MAX_DEPTH=3;
+const parentOf=a=>a.includes(SEP)?a.slice(0,a.lastIndexOf(SEP)):'';
+const leafOf=a=>a.includes(SEP)?a.slice(a.lastIndexOf(SEP)+SEP.length):a;
+const depthOf=a=>a.split(SEP).length;
+const inTree=(p,a)=>alb(p)===a||alb(p).startsWith(a+SEP);          // photo dans la rubrique ou l'un de ses descendants
+function normAlbum(t){ return String(t).split('/').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean).join(SEP); }
+function albums(){                       // nom complet -> photos placées directement dans cette rubrique
+  const m=new Map(), add=a=>{ for(let n=a;n;n=parentOf(n)) if(!m.has(n)) m.set(n,[]); };
+  photos.forEach(p=>{ const a=alb(p); add(a); m.get(a).push(p); });
+  rubs.forEach(add);                     // rubriques vides, et parents implicites
   return m;
 }
+const childrenOf=(parent,m=albums())=>[...m.keys()].filter(a=>parentOf(a)===parent);
 const albumNames=()=>[...albums().keys()];
 let hasLogo=!!CONFIG.logo;
 function applyHead(){
@@ -689,28 +697,35 @@ function applyHead(){
 function renderGrid(){
   if(view && !albums().has(view)){ view=null; if(location.hash) history.replaceState(null,'',location.pathname+location.search); }
   vis = view ? photos.filter(p=>alb(p)===view) : photos;
-  const nAlb=albums().size;
-  $('#empty').hidden = view ? vis.length>0 : nAlb>0;
+  const nAlb=albums().size, kids=view?childrenOf(view):[], sub=view?photos.filter(p=>inTree(p,view)):photos;
+  $('#empty').hidden = view ? (vis.length>0||kids.length>0) : nAlb>0;
   $('#empty').firstChild.textContent = view ? 'Cette rubrique est vide' : 'Aucune photo pour le moment';
   $('#empty small').textContent = view ? 'Ajoutez des photos avec « + Ajouter », ou déplacez-en depuis une autre rubrique.' : 'Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.';
-  $('#rubDel').hidden = !(token && view && vis.length===0);
+  $('#rubDel').hidden = !(token && view && sub.length===0 && kids.length===0);
   $('#rubRen').hidden = !(token && view);
+  const par=view?parentOf(view):'';
   $('#back').hidden = !view;
-  $('#siteTitle').textContent = view || CONFIG.title;
-  $('#siteSub').textContent = view ? countLabel(vis) : CONFIG.subtitle; $('#siteSub').classList.toggle('script',!view);
-  document.title = view ? `${view} — ${CONFIG.title}` : CONFIG.title;
+  $('#back').href = par?'#a/'+encodeURIComponent(par):'#';
+  $('#back').textContent = par?'← '+par:'← Tous les albums';
+  $('#siteTitle').textContent = view?leafOf(view):CONFIG.title;
+  $('#siteSub').textContent = view ? (sub.length?countLabel(sub):'') : CONFIG.subtitle; $('#siteSub').classList.toggle('script',!view);
+  document.title = view ? `${view.split(SEP).join(' › ')} — ${CONFIG.title}` : CONFIG.title;
   applyHead();
-  view ? renderPhotos() : renderCovers();
+  renderCovers(view||'');
+  if(view) renderPhotos(true);
 }
-function renderCovers(){
+function renderCovers(parent){
   grid.replaceChildren(); let i=0;
-  for(const [name,list] of albums()){
+  const m=albums();
+  for(const name of childrenOf(parent,m)){
+    const list=photos.filter(x=>inTree(x,name)), kids=childrenOf(name,m).length;
     const p=list.find(x=>x.type!=='audio'&&thumbOf(x))||list[0];
-    const b=el('button',{class:'cover','aria-label':`Ouvrir l'album ${name}`},
+    const lbl=[list.length?countLabel(list):(kids?'':'Rubrique vide'),kids?`${kids} sous-rubrique${kids>1?'s':''}`:''].filter(Boolean).join(' · ');
+    const b=el('button',{class:'cover','aria-label':`Ouvrir la rubrique ${name}`},
       el('div',{class:'layer l1'}),el('div',{class:'layer l2'}),
       el('div',{class:'polaroid flat'},
         p?phNode(p,'',true):el('div',{class:'ph vide',text:'+'}),
-        el('div',{class:'cap'},el('div',{},el('span',{class:'t',text:name}),el('span',{class:'d',text:list.length?countLabel(list):'Rubrique vide'})))));
+        el('div',{class:'cap'},el('div',{},el('span',{class:'t',text:leafOf(name)}),el('span',{class:'d',text:lbl})))));
     b.style.setProperty('--r',rot(name)+'deg'); b.style.animationDelay=Math.min(i++,14)*55+'ms';
     b.onclick=()=>{ location.hash='#a/'+encodeURIComponent(name); };
     grid.append(b);
@@ -726,8 +741,8 @@ function route(){
   if(open) openLb(vis.indexOf(open));
 }
 window.addEventListener('hashchange',route);
-function renderPhotos(){
-  grid.replaceChildren();
+function renderPhotos(keep){
+  if(!keep) grid.replaceChildren();
   vis.forEach((p,i)=>{
     if(p.type){ const b=p.type==='audio'?tapeNode(p,i):reelNode(p,i); b.onclick=()=>openLb(i); grid.append(b); return; }
     const n=(comments[p.id]||[]).length;
@@ -885,7 +900,10 @@ function openRub(from){
   renaming=from||null;
   $('#rubTitle').textContent=from?'Renommer la rubrique':'Nouvelle rubrique';
   $('#rubMsg').hidden=!!from; $('#rubOk').textContent=from?'Renommer':'Créer';
-  $('#rubIn').value=from||''; $('#rubErr').textContent=''; rubDlg.showModal(); $('#rubIn').focus(); $('#rubIn').select();
+  const ps=$('#rubParent'); ps.hidden=!!from;
+  ps.replaceChildren(el('option',{value:'',text:'À la racine (page d\'accueil)'}),...albumNames().filter(a=>depthOf(a)<MAX_DEPTH).map(a=>el('option',{value:a,text:'Dans : '+a})));
+  ps.value=(view&&depthOf(view)<MAX_DEPTH)?view:'';
+  $('#rubIn').value=from?leafOf(from):''; $('#rubErr').textContent=''; rubDlg.showModal(); $('#rubIn').focus(); $('#rubIn').select();
 }
 $('#rubRen').onclick=()=>openRub(view);
 $('#rubBtn').onclick=()=>openRub(null);
@@ -894,29 +912,32 @@ $('#rubForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const name=$('#rubIn').value.trim().replace(/\s+/g,' ');
   if(!name) return;
-  if(renaming && name===renaming){ rubDlg.close(); return; }
-  if(albumNames().some(a=>a!==renaming && a.toLowerCase()===name.toLowerCase())){ $('#rubErr').textContent='Cette rubrique existe déjà.'; return; }
   if(/[#\/]/.test(name)){ $('#rubErr').textContent='Évitez les caractères # et /.'; return; }
+  const parent=renaming?parentOf(renaming):$('#rubParent').value, full=parent?parent+SEP+name:name;
+  if(renaming && full===renaming){ rubDlg.close(); return; }
+  if(albumNames().some(a=>a!==renaming && a.toLowerCase()===full.toLowerCase())){ $('#rubErr').textContent='Cette rubrique existe déjà ici.'; return; }
+  if(depthOf(full)>MAX_DEPTH){ $('#rubErr').textContent=`Trois niveaux au maximum.`; return; }
   $('#rubOk').disabled=true;
   try{
     if(renaming){
-      const old=renaming;
-      photos=await updateJson('photos.json',d=>(d||[]).map(x=>alb(x)===old?{...x,album:name}:x),`Renomme ${old} en ${name}`);
-      if(rubs.includes(old)) await saveRubs(d=>d.map(a=>a===old?name:a),`Renomme la rubrique ${old}`);
-      rubDlg.close(); toast('Rubrique renommée'); view=name; history.replaceState(null,'','#a/'+encodeURIComponent(name)); renderGrid();
+      const old=renaming, mv=a=>a===old?full:a.startsWith(old+SEP)?full+a.slice(old.length):a;
+      photos=await updateJson('photos.json',d=>(d||[]).map(x=>{ const a=alb(x), n=mv(a); return n!==a?{...x,album:n}:x; }),`Renomme ${old} en ${full}`);
+      if(rubs.some(a=>mv(a)!==a)) await saveRubs(d=>d.map(mv),`Renomme la rubrique ${old}`);
+      rubDlg.close(); toast('Rubrique renommée'); view=full; history.replaceState(null,'','#a/'+encodeURIComponent(full)); renderGrid();
       $('#rubOk').disabled=false; return;
     }
-    await saveRubs(d=>[...d,name],`Crée la rubrique ${name}`);
-    rubDlg.close(); toast('Rubrique créée'); location.hash='#a/'+encodeURIComponent(name); renderGrid();
+    await saveRubs(d=>[...d,full],`Crée la rubrique ${full}`);
+    rubDlg.close(); toast('Rubrique créée'); view=full; history.replaceState(null,'','#a/'+encodeURIComponent(full)); renderGrid(); window.scrollTo(0,0);
   }catch(err){ $('#rubErr').textContent=err.message; }
   $('#rubOk').disabled=false;
 });
 $('#rubDel').onclick=async()=>{
-  if(!view || vis.length) return;
-  if(!confirm(`Supprimer la rubrique « ${view} » ?`)) return;
+  if(!view || photos.some(p=>inTree(p,view)) || childrenOf(view).length) return;
+  if(!confirm(`Supprimer la rubrique « ${leafOf(view)} » ?`)) return;
   try{
-    await saveRubs(d=>d.filter(a=>a!==view),`Supprime la rubrique ${view}`);
-    location.hash=''; view=null; renderGrid(); toast('Rubrique supprimée');
+    const gone=view, up=parentOf(gone);
+    await saveRubs(d=>d.filter(a=>a!==gone),`Supprime la rubrique ${gone}`);
+    view=up||null; history.replaceState(null,'',up?'#a/'+encodeURIComponent(up):location.pathname+location.search); renderGrid(); toast('Rubrique supprimée');
   }catch(err){ toast(err.message); }
 };
 function fillMove(p){
@@ -1188,7 +1209,9 @@ $('#upForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const ok=$('#upOk'), st=$('#upStatus'); ok.disabled=true; $('#upErr').textContent='';
   try{
-    const added=[], albumName=$('#albumIn').value.trim();
+    const added=[], albumName=normAlbum($('#albumIn').value);
+    if(!albumName) throw new Error('Choisissez une rubrique.');
+    if(depthOf(albumName)>MAX_DEPTH) throw new Error('Trois niveaux de rubriques au maximum.');
     for(let i=0;i<queue.length;i++){
       const q=queue[i]; st.textContent=`Envoi ${i+1} / ${queue.length}…`;
       const id=Date.now().toString(36)+i;
