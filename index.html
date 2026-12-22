@@ -1485,7 +1485,7 @@ function applyRatio(){
 function paintBox(){
   Object.assign(cBox.style,{left:cB.x+'px',top:cB.y+'px',width:cB.w+'px',height:cB.h+'px'});
   const odd=cRot%2===1, W=odd?cBmp.height:cBmp.width, H=odd?cBmp.width:cBmp.height;
-  const w=Math.round(cB.w/cW*W), h=Math.round(cB.h/cH*H), m=Math.min(1,2200/Math.max(w,h));
+  const w=Math.round(cB.w/cW*W), h=Math.round(cB.h/cH*H), m=Math.min(1,(Math.max(w/h,h/w)>=1.9?6000:3200)/Math.max(w,h));
   $('#cropInfo').textContent=`Résultat : ${Math.round(w*m)} × ${Math.round(h*m)} px`;
 }
 document.querySelectorAll('#cropRatios button').forEach(b=>b.onclick=()=>{
@@ -1602,9 +1602,10 @@ function drawCrop(bmp,rot,cr,s){
 async function prepare(file,sig,crop,fx){
   const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
   const rot=crop?crop.rot:0, cr=crop||{x:0,y:0,w:1,h:1};
-  const make=(max,q)=>{
+  const make=(max,q,panoMax)=>{
     const odd=rot%2===1, W=(odd?bmp.height:bmp.width)*cr.w, H=(odd?bmp.width:bmp.height)*cr.h;
-    const s=Math.min(1,max/Math.max(W,H)), c=drawCrop(bmp,rot,cr,s);
+    const lim=panoMax&&Math.max(W/H,H/W)>=1.9?panoMax:max;   // les panoramas gardent plus de pixels
+    const s=Math.min(1,lim/Math.max(W,H)), c=drawCrop(bmp,rot,cr,s);
     applyFx(c,fx);
     const x=c.getContext('2d');
     if(sig){                                    // signature en bas à droite, discrète
@@ -1614,7 +1615,7 @@ async function prepare(file,sig,crop,fx){
     }
     return c.toDataURL('image/jpeg',q).split(',')[1];
   };
-  return {full:make(2200,.86),thumb:make(800,.8)};
+  return {full:make(3200,.92,6000),thumb:make(800,.8)};
 }
 $('#upForm').addEventListener('submit',async e=>{
   e.preventDefault();
