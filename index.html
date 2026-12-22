@@ -451,6 +451,7 @@ textarea.field{resize:vertical;min-height:84px}
     </label>
     <div class="linkrow"><input class="field" id="vidUrl" placeholder="Ou coller un lien YouTube, Vimeo ou Dailymotion" autocomplete="off"><button class="pill" type="button" id="vidAdd">Ajouter</button></div>
     <div class="items" id="items"></div>
+    <label class="chk"><input type="checkbox" id="hqChk"><span>Haute qualité : 4096 px au lieu de 3200 (fichiers plus lourds). Les panoramas sont déjà en 6000 px.</span></label>
     <label class="chk"><input type="checkbox" id="wmChk" checked><span>Ajouter ma signature « Chalou » en bas à droite des photos.</span></label>
     <label class="chk"><input type="checkbox" id="consent" required><span>Je confirme que les personnes reconnaissables ont donné leur accord (<a href="#" id="rightsLink">modèle d'autorisation</a>).</span></label>
     <p class="err" id="upErr"></p>
@@ -1485,7 +1486,7 @@ function applyRatio(){
 function paintBox(){
   Object.assign(cBox.style,{left:cB.x+'px',top:cB.y+'px',width:cB.w+'px',height:cB.h+'px'});
   const odd=cRot%2===1, W=odd?cBmp.height:cBmp.width, H=odd?cBmp.width:cBmp.height;
-  const w=Math.round(cB.w/cW*W), h=Math.round(cB.h/cH*H), m=Math.min(1,(Math.max(w/h,h/w)>=1.9?6000:3200)/Math.max(w,h));
+  const w=Math.round(cB.w/cW*W), h=Math.round(cB.h/cH*H), m=Math.min(1,(Math.max(w/h,h/w)>=1.9?6000:($('#hqChk').checked?4096:3200))/Math.max(w,h));
   $('#cropInfo').textContent=`Résultat : ${Math.round(w*m)} × ${Math.round(h*m)} px`;
 }
 document.querySelectorAll('#cropRatios button').forEach(b=>b.onclick=()=>{
@@ -1599,7 +1600,7 @@ function drawCrop(bmp,rot,cr,s){
   x.drawImage(bmp,0,0);
   return c;
 }
-async function prepare(file,sig,crop,fx){
+async function prepare(file,sig,crop,fx,hq){
   const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
   const rot=crop?crop.rot:0, cr=crop||{x:0,y:0,w:1,h:1};
   const make=(max,q,panoMax)=>{
@@ -1615,7 +1616,7 @@ async function prepare(file,sig,crop,fx){
     }
     return c.toDataURL('image/jpeg',q).split(',')[1];
   };
-  return {full:make(3200,.92,6000),thumb:make(800,.8)};
+  return {full:make(hq?4096:3200,.92,6000),thumb:make(800,.8)};
 }
 $('#upForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1632,7 +1633,7 @@ $('#upForm').addEventListener('submit',async e=>{
       const id=Date.now().toString(36)+i;
       const base={id,album:albumName,title:q.title.value.trim()||`${leaf} ${++num}`,date:q.date.value,desc:q.desc.value.trim()||undefined};
       if(q.kind==='photo'){
-        const {full,thumb}=await prepare(q.file,await loadSignature(),q.crop,q.fx);
+        const {full,thumb}=await prepare(q.file,await loadSignature(),q.crop,q.fx,$('#hqChk').checked);
         await putFile(`photos/${id}.jpg`,full,'Ajoute une photo');
         await putFile(`thumbs/${id}.jpg`,thumb,'Ajoute une miniature');
         added.push({...base,src:`photos/${id}.jpg`,thumb:`thumbs/${id}.jpg`});
