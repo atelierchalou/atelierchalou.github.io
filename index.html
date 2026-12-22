@@ -313,6 +313,20 @@ textarea.field{resize:vertical;min-height:84px}
   .lb.wide .panel{border-left:0;border-top:1px solid var(--line);max-height:36dvh;padding:20px 32px 22px}
   .lb.wide .panel .x{top:12px}
 }
+/* Réorganiser */
+.ordbar{display:inline-flex;flex-wrap:wrap;align-items:center;gap:10px;margin-left:4px}
+.ordbar[hidden]{display:none}
+.ordhint{font-size:.78rem;color:var(--muted)}
+.ordw{position:relative;cursor:grab}
+.ordw.drag{opacity:.35}
+.ordw.over::after{content:"";position:absolute;inset:-4px;border:2px dashed var(--gold);border-radius:6px;pointer-events:none}
+.ordw>:first-child{pointer-events:none}
+.grid.ord .polaroid,.grid.ord .tape,.grid.ord .reel{animation:none}
+.ordc{position:absolute;left:50%;top:-14px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:4px;background:rgba(20,18,16,.92);border:1px solid rgba(201,169,110,.55);border-radius:999px;padding:3px 6px;color:#f1ece0;font-size:.78rem}
+.ordc button{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--gold);font-size:1.25rem;line-height:1;cursor:pointer}
+.ordc button:hover:not(:disabled){background:rgba(255,255,255,.12)}
+.ordc button:disabled{opacity:.3;cursor:default}
+.ordc .no{min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
 /* Diaporama */
 .ssrow{margin:-6px 0 34px}
 .fsb.ssb{left:60px}
@@ -362,7 +376,8 @@ textarea.field{resize:vertical;min-height:84px}
 </header>
 
 <main>
-  <div class="ssrow"><button class="pill" id="ssGo" type="button" hidden>▶ Diaporama</button></div>
+  <div class="ssrow"><button class="pill" id="ssGo" type="button" hidden>▶ Diaporama</button> <button class="pill" id="ordBtn" type="button" hidden>↕ Réorganiser</button>
+    <span class="ordbar" id="ordBar" hidden><span class="ordhint">Glissez les photos (ordinateur) ou utilisez ‹ › sur chacune, puis enregistrez.</span> <button class="pill" id="ordSave" type="button">Enregistrer l'ordre</button> <button class="pill" id="ordCancel" type="button" style="color:var(--muted);border-color:var(--line)">Annuler</button></span></div>
   <div class="grid" id="grid"></div>
   <div class="empty" id="empty" hidden>Aucune photo pour le moment<small>Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.</small></div>
   <button class="rubdel" id="rubRen" hidden style="color:var(--muted)">Renommer cette rubrique</button>
@@ -807,13 +822,18 @@ function applyHead(){
 function renderGrid(){
   if(view && !albums().has(view)){ view=null; if(location.hash) history.replaceState(null,'',location.pathname+location.search); }
   vis = view ? photos.filter(p=>alb(p)===view) : photos;
+  if(ordMode && (view!==ordView||!token)){ ordMode=false; ordView=null; }
+  if(ordMode) vis=ordList;
+  grid.classList.toggle('ord',ordMode);
   const nAlb=albums().size, kids=view?childrenOf(view):[], sub=view?photos.filter(p=>inTree(p,view)):photos;
   $('#empty').hidden = view ? (vis.length>0||kids.length>0) : nAlb>0;
   $('#empty').firstChild.textContent = view ? 'Cette rubrique est vide' : 'Aucune photo pour le moment';
   $('#empty small').textContent = view ? 'Ajoutez des photos avec « + Ajouter », ou déplacez-en depuis une autre rubrique.' : 'Connectez-vous avec votre jeton (clé en haut à droite) pour en ajouter.';
   $('#rubDel').hidden = !(token && view && sub.length===0 && kids.length===0);
   $('#rubRen').hidden = !(token && view);
-  $('#ssGo').hidden = !(view && vis.filter(x=>!x.type).length>1);
+  $('#ssGo').hidden = ordMode || !(view && vis.filter(x=>!x.type).length>1);
+  $('#ordBtn').hidden = ordMode || !(token && view && vis.length>1);
+  $('#ordBar').hidden = !ordMode;
   const par=view?parentOf(view):'';
   $('#back').hidden = !view;
   $('#back').href = par?'#a/'+encodeURIComponent(par):'#';
@@ -852,10 +872,49 @@ function route(){
   if(open) openLb(vis.indexOf(open));
 }
 window.addEventListener('hashchange',route);
+/* ---------- Changer l'ordre des photos d'une rubrique ---------- */
+let ordMode=false, ordList=[], ordView=null, ordDrag=null;
+function ordMove(from,to){
+  if(from===to||from<0||to<0||to>=ordList.length) return;
+  const [m]=ordList.splice(from,1); ordList.splice(to,0,m);
+  const y=window.scrollY; renderGrid(); window.scrollTo(0,y);
+}
+function ordWrap(b,p,i){
+  b.onclick=null; b.tabIndex=-1;
+  const prev=el('button',{type:'button','aria-label':'Reculer d\'une place',text:'‹'}), next=el('button',{type:'button','aria-label':'Avancer d\'une place',text:'›'});
+  prev.disabled=i===0; next.disabled=i===ordList.length-1;
+  prev.onclick=()=>ordMove(i,i-1); next.onclick=()=>ordMove(i,i+1);
+  const w=el('div',{class:'ordw',draggable:'true'},b,el('div',{class:'ordc'},prev,el('span',{class:'no',text:i+1}),next));
+  w.addEventListener('dragstart',e=>{ ordDrag=i; w.classList.add('drag'); try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(i)); }catch{} });
+  w.addEventListener('dragend',()=>{ ordDrag=null; w.classList.remove('drag'); document.querySelectorAll('.ordw.over').forEach(x=>x.classList.remove('over')); });
+  w.addEventListener('dragover',e=>{ if(ordDrag===null) return; e.preventDefault(); w.classList.add('over'); });
+  w.addEventListener('dragleave',()=>w.classList.remove('over'));
+  w.addEventListener('drop',e=>{ e.preventDefault(); w.classList.remove('over'); if(ordDrag!==null){ const f=ordDrag; ordDrag=null; ordMove(f,i); } });
+  return w;
+}
+function ordSet(on){
+  ordMode=on; ordView=on?view:null; if(on) ordList=[...vis];
+  renderGrid();
+}
+$('#ordBtn').onclick=()=>ordSet(true);
+$('#ordCancel').onclick=()=>ordSet(false);
+$('#ordSave').onclick=async()=>{
+  const btn=$('#ordSave'); btn.disabled=true; btn.textContent='Enregistrement…';
+  try{
+    const order=ordList.map(x=>x.id);
+    photos=await updateJson('photos.json',d=>{
+      const arr=Array.isArray(d)?d:[], byId=new Map(arr.map(x=>[x.id,x])), ids=order.filter(id=>byId.has(id)), set=new Set(ids), out=[...arr]; let k=0;
+      arr.forEach((x,idx)=>{ if(set.has(x.id)) out[idx]=byId.get(ids[k++]); });   // les photos de la rubrique reprennent leurs places, dans le nouvel ordre
+      return out;
+    },'Change l\'ordre des photos');
+    ordMode=false; ordView=null; toast('Ordre enregistré'); renderGrid();
+  }catch(err){ toast(err.message); }
+  btn.disabled=false; btn.textContent="Enregistrer l'ordre";
+};
 function renderPhotos(keep){
   if(!keep) grid.replaceChildren();
   vis.forEach((p,i)=>{
-    if(p.type){ const b=p.type==='audio'?tapeNode(p,i):reelNode(p,i); b.onclick=()=>openLb(i); grid.append(b); return; }
+    if(p.type){ const b=p.type==='audio'?tapeNode(p,i):reelNode(p,i); b.onclick=()=>openLb(i); grid.append(ordMode?ordWrap(b,p,i):b); return; }
     const n=(comments[p.id]||[]).length;
     const b=el('button',{class:'polaroid','aria-label':`${p.type?'Lire':'Agrandir'} : ${p.title||'sans titre'}`},
       phNode(p,p.title||'Photo'),
@@ -865,7 +924,7 @@ function renderPhotos(keep){
     b.style.setProperty('--r',rot(p.id)+'deg');
     b.style.animationDelay=Math.min(i,14)*55+'ms';
     b.onclick=()=>openLb(i);
-    grid.append(b);
+    grid.append(ordMode?ordWrap(b,p,i):b);
   });
 }
 
