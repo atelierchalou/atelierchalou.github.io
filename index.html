@@ -48,6 +48,9 @@ main{flex:1;max-width:1200px;width:100%;margin:0 auto;padding:10px 28px 80px}
 .polaroid .ph.nt{background:#2a2723}
 .polaroid img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .6s}
 .polaroid img.ok{opacity:1}
+.pano{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:5px;padding:3px 8px 3px 6px;border-radius:999px;background:rgba(20,18,16,.72);color:#f1ece0;font:500 .58rem/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);pointer-events:none}
+.pano svg{width:15px;height:9px;flex:none}
+.pano.v svg{transform:rotate(90deg)}
 .polaroid .cap{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:12px 4px 14px;min-height:72px}
 .polaroid .t{font:500 1.55rem/1.05 var(--hand);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .polaroid .d{display:block;margin-top:4px;font:400 .62rem/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:#a29c90}
@@ -170,6 +173,7 @@ textarea.field{resize:vertical;min-height:84px}
 .fxr span{display:flex;justify-content:space-between;margin-bottom:2px}
 .fxr b{font-weight:400;color:var(--text);font-variant-numeric:tabular-nums}
 .fxr input{width:100%;accent-color:var(--gold)}
+.fxr .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:-1px;border:1px solid rgba(255,255,255,.4)}
 .fxh{margin:0 0 12px}
 .fxhl{margin:0 0 8px!important;font-size:.76rem;color:var(--muted)}
 .fxdots{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
@@ -667,8 +671,14 @@ function phNode(p,alt,noPlay){
   const t=thumbOf(p), ph=el('div',{class:'ph'+(t?'':' nt')});
   if(t){
     const img=el('img',{src:t,alt:alt||'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});
-    img.onload=()=>img.classList.add('ok'); img.onerror=()=>img.remove();
-    if(img.complete&&img.naturalWidth) img.classList.add('ok');
+    const mark=()=>{                                   // photo panoramique (au moins 2 fois plus large que haute, ou l'inverse) : badge sur l'aperçu
+      img.classList.add('ok');
+      if(p.type||noPlay||ph.querySelector('.pano')||!img.naturalWidth) return;
+      const r=img.naturalWidth/img.naturalHeight;
+      if(r>=1.9||r<=1/1.9){ const b=el('span',{class:'pano'+(r<1?' v':''),title:'Photo panoramique'}); b.innerHTML='<svg viewBox="0 0 15 9" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="13.7" height="7.7" rx="1"/></svg>'; b.append('Panoramique'); ph.append(b); }
+    };
+    img.onload=mark; img.onerror=()=>img.remove();
+    if(img.complete&&img.naturalWidth) mark();
     ph.append(img);
   }
   if(p.type==='audio') ph.append(el('span',{class:'snd',text:'♪'}));
@@ -1235,21 +1245,28 @@ const drop=$('#drop');
 drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
 
 /* ---------- Effets (retouches calculées pixel par pixel : fonctionne sur tous les navigateurs) ---------- */
-const FX0={bri:0,con:0,sat:0,warm:0,sepia:0,sharp:0,vig:0,lo:0,hi:255,hR:0,hO:0,hY:0,hG:0,hC:0,hB:0,hP:0,hM:0};
+const FX0={bri:0,con:0,sat:0,warm:0,sepia:0,sharp:0,vig:0,lo:0,hi:255,hR:0,hO:0,hY:0,hG:0,hC:0,hB:0,hP:0,hM:0,shad:0,hil:0,clar:0,fade:0,glow:0,grain:0,tone:0,sdH:215,hiH:42};
 const FX_HUES=[['hR','Rouges',0,'#e5483d'],['hO','Oranges',30,'#f0902e'],['hY','Jaunes',60,'#f2d43d'],['hG','Verts',120,'#4bb85a'],['hC','Cyans',180,'#3cc3d0'],['hB','Bleus',240,'#3d6fe0'],['hP','Violets',270,'#8a4fd6'],['hM','Magentas',300,'#d84aa8']];
-const FX_SLIDERS=[['bri','Luminosité',-100,100],['con','Contraste',-100,100],['sat','Saturation',-100,100],['warm','Chaleur',-100,100],['sepia','Sépia',0,100],['sharp','Netteté',0,100],['vig','Vignette',0,100]];
+const FX_SLIDERS=[['bri','Luminosité',-100,100],['con','Contraste',-100,100],['sat','Saturation',-100,100],['warm','Chaleur',-100,100],['sepia','Sépia',0,100],['sharp','Netteté',0,100],['vig','Vignette',0,100],['shad','Ombres',-100,100],['hil','Hautes lumières',-100,100],['clar','Clarté',0,100],['fade','Noirs relevés',0,100],['glow','Voile lumineux',0,100],['grain','Grain argentique',0,100],['tone','Teinte ombres/lumières',0,100],['sdH','Teinte des ombres',0,360],['hiH','Teinte des lumières',0,360]];
+const hsv=h=>{ const k=n=>{ const t=(n+h/60)%6; return 255*(1-Math.max(0,Math.min(t,4-t,1))); }; return [k(5),k(3),k(1)]; };   // teinte pure (0-360°) → RVB
 const FX_PRESETS=[['none','Original',{}],['auto','Auto',{auto:1}],['bw','Noir et blanc',{sat:-100,con:12}],['sepia','Sépia',{sat:-100,sepia:75,con:6}],
-  ['vivid','Vif',{sat:32,con:14,sharp:20}],['soft','Doux',{con:-14,bri:6,sat:-8}],['warm','Chaud',{warm:38,sat:8}],['cold','Froid',{warm:-38}],['film','Film',{con:-8,sat:-18,warm:12,vig:30,bri:4}]];
+  ['vivid','Vif',{sat:32,con:14,sharp:20}],['soft','Doux',{con:-14,bri:6,sat:-8}],['warm','Chaud',{warm:38,sat:8}],['cold','Froid',{warm:-38}],['film','Film',{con:-8,sat:-18,warm:12,vig:30,bri:4}],
+  ['golden','Heure dorée',{warm:42,sat:12,con:8,shad:14,hil:-14,glow:14,vig:18,tone:22,sdH:22,hiH:44}],
+  ['mist','Brume',{con:-20,bri:8,sat:-24,warm:-12,shad:22,fade:22,glow:28}],
+  ['argent','Argentique',{con:-6,sat:-22,warm:10,fade:18,grain:46,vig:26,tone:22,sdH:200,hiH:46}]];
 const FX_BANDS=[['hR',0,15,30],['hO',30,8,25],['hY',60,12,30],['hG',120,30,40],['hC',180,15,30],['hB',240,25,35],['hP',270,10,25],['hM',300,15,30]];  // [clé, centre, plage pleine ±, estompage]
 const fxHue=f=>!!(f.hR||f.hO||f.hY||f.hG||f.hC||f.hB||f.hP||f.hM);
-const fxNeutral=f=>!f||(!f.bri&&!f.con&&!f.sat&&!f.warm&&!f.sepia&&!f.sharp&&!f.vig&&f.lo===0&&f.hi===255&&!fxHue(f));
+const fxNeutral=f=>!f||(!f.bri&&!f.con&&!f.sat&&!f.warm&&!f.sepia&&!f.sharp&&!f.vig&&!f.shad&&!f.hil&&!f.clar&&!f.fade&&!f.glow&&!f.grain&&!f.tone&&f.lo===0&&f.hi===255&&!fxHue(f));
 function applyFx(c,f){
   if(fxNeutral(f)) return;
   const w=c.width, h=c.height, x=c.getContext('2d'), id=x.getImageData(0,0,w,h), d=id.data;
   const lv=255/Math.max(30,f.hi-f.lo), bri=f.bri*1.6, cc=f.con*2.2, k=(259*(cc+255))/(255*(259-cc)), sat=1+f.sat/100, wm=f.warm*.45, sp=f.sepia/100;
+  const shd=(f.shad||0)*.55, hil=(f.hil||0)*.55, fade=(f.fade||0)*.36, tn=(f.tone||0)/100*.42;
+  const sc=hsv(f.sdH??215), hc=hsv(f.hiH??42);
   const hasH=fxHue(f), hb=FX_BANDS.filter(b=>f[b[0]]).map(b=>[f[b[0]],b[1],b[2],b[3]]);
   for(let i=0;i<d.length;i+=4){
     let r=(d[i]-f.lo)*lv, g=(d[i+1]-f.lo)*lv, b=(d[i+2]-f.lo)*lv;
+    if(shd||hil){ const l0=(.299*r+.587*g+.114*b)/255, ws=(1-l0)*(1-l0), wh=l0*l0, dl=shd*ws+hil*wh; r+=dl; g+=dl; b+=dl; }
     r+=bri+wm; g+=bri; b+=bri-wm;
     r=(r-128)*k+128; g=(g-128)*k+128; b=(b-128)*k+128;
     const l=.299*r+.587*g+.114*b;
@@ -1265,7 +1282,24 @@ function applyFx(c,f){
       }
     }
     if(sp){ const sr=.393*r+.769*g+.189*b, sg=.349*r+.686*g+.168*b, sb=.272*r+.534*g+.131*b; r+=(sr-r)*sp; g+=(sg-g)*sp; b+=(sb-b)*sp; }
+    if(fade){ const m=1-fade/255; r=fade+r*m; g=fade+g*m; b=fade+b*m; }
+    if(tn){ const l3=Math.min(1,Math.max(0,(.299*r+.587*g+.114*b)/255)), ws=(1-l3)*(1-l3), wh=l3*l3;
+      r+=((sc[0]-128)*ws+(hc[0]-128)*wh)*tn; g+=((sc[1]-128)*ws+(hc[1]-128)*wh)*tn; b+=((sc[2]-128)*ws+(hc[2]-128)*wh)*tn; }
     d[i]=r<0?0:r>255?255:r; d[i+1]=g<0?0:g>255?255:g; d[i+2]=b<0?0:b>255?255:b;
+  }
+  if(f.clar>0){                                    // clarté : contraste local (écart avec un flou large de la luminance)
+    const n=w*h, lum=new Float32Array(n);
+    for(let p=0,q=0;p<n;p++,q+=4) lum[p]=.299*d[q]+.587*d[q+1]+.114*d[q+2];
+    const bl=boxBlur(boxBlur(lum,w,h,Math.max(3,Math.round(Math.max(w,h)/55))),w,h,Math.max(3,Math.round(Math.max(w,h)/55))), a=f.clar/100*1.1;
+    for(let p=0,q=0;p<n;p++,q+=4){ const dl=(lum[p]-bl[p])*a; for(let ch=0;ch<3;ch++){ const v=d[q+ch]+dl; d[q+ch]=v<0?0:v>255?255:v; } }
+  }
+  if(f.grain>0){                                   // grain argentique : bruit de luminance, plus marqué dans les tons moyens
+    const gs=Math.max(1,Math.round(Math.max(w,h)/1000)), amp=f.grain/100*34;
+    const nz=(ix,iy)=>{ let t=(ix*374761393+iy*668265263)|0; t=(t^(t>>>13))*1274126177|0; t^=t>>>16; return ((t&0xffff)/32768)-1; };
+    for(let yy=0;yy<h;yy++) for(let xx=0;xx<w;xx++){
+      const q=(yy*w+xx)*4, l4=(d[q]+d[q+1]+d[q+2])/765, k=amp*(1-Math.abs(l4-.5)*1.3)*nz((xx/gs)|0,(yy/gs)|0);
+      for(let ch=0;ch<3;ch++){ const v=d[q+ch]+k; d[q+ch]=v<0?0:v>255?255:v; }
+    }
   }
   if(f.sharp>0){                                   // netteté : accentue l'écart avec un flou 3×3
     const src=new Uint8ClampedArray(d), a=f.sharp/100*1.1, st=w*4;
@@ -1278,11 +1312,28 @@ function applyFx(c,f){
     }
   }
   x.putImageData(id,0,0);
+  if(f.glow>0){                                    // voile lumineux : halo flou des hautes lumières, fondu en « screen »
+    let cw=w, ch2=h, cur=c;
+    while(cw>w/9 && cw>16){ cw=Math.max(8,Math.round(cw/2)); ch2=Math.max(8,Math.round(ch2/2)); const t=document.createElement('canvas'); t.width=cw; t.height=ch2; const tx=t.getContext('2d'); tx.imageSmoothingQuality='high'; tx.drawImage(cur,0,0,cw,ch2); cur=t; }
+    const sx=cur.getContext('2d'), sd=sx.getImageData(0,0,cw,ch2), p2=sd.data;
+    for(let i=0;i<p2.length;i+=4){ const l5=(p2[i]+p2[i+1]+p2[i+2])/3, t=Math.max(0,(l5-95)/160); for(let ch=0;ch<3;ch++) p2[i+ch]*=t; }
+    sx.putImageData(sd,0,0);
+    while(cw<w){ cw=Math.min(w,cw*2); ch2=Math.min(h,ch2*2); const t=document.createElement('canvas'); t.width=cw; t.height=ch2; const tx=t.getContext('2d'); tx.imageSmoothingQuality='high'; tx.drawImage(cur,0,0,cw,ch2); cur=t; }
+    x.save(); x.globalCompositeOperation='screen'; x.globalAlpha=Math.min(1,f.glow/100*.8); x.drawImage(cur,0,0,w,h); x.restore();
+  }
   if(f.vig>0){                                     // vignette : coins assombris
     const g=x.createRadialGradient(w/2,h/2,Math.min(w,h)*.28,w/2,h/2,Math.hypot(w,h)/2);
     g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,`rgba(0,0,0,${(f.vig/100*.75).toFixed(2)})`);
     x.fillStyle=g; x.fillRect(0,0,w,h);
   }
+}
+function boxBlur(src,w,h,r){                       // flou « boîte » séparable (sommes glissantes), bords répétés
+  const tmp=new Float32Array(src.length), out=new Float32Array(src.length), n=2*r+1;
+  for(let y=0;y<h;y++){ const o=y*w; let s=0; for(let k=-r;k<=r;k++) s+=src[o+Math.min(w-1,Math.max(0,k))];
+    for(let x=0;x<w;x++){ tmp[o+x]=s/n; s+=src[o+Math.min(w-1,x+r+1)]-src[o+Math.max(0,x-r)]; } }
+  for(let x=0;x<w;x++){ let s=0; for(let k=-r;k<=r;k++) s+=tmp[Math.min(h-1,Math.max(0,k))*w+x];
+    for(let y=0;y<h;y++){ out[y*w+x]=s/n; s+=tmp[Math.min(h-1,y+r+1)*w+x]-tmp[Math.max(0,y-r)*w+x]; } }
+  return out;
 }
 function autoLevels(c){                            // étire l'histogramme (0,5 % – 99,5 %)
   const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data, hist=new Uint32Array(256);
@@ -1382,8 +1433,8 @@ function buildFxUI(){
   FX_SLIDERS.forEach(([k,label,min,max])=>{
     const inp=el('input',{type:'range',min,max,step:1,value:cFx[k],'data-k':k}), val=el('b',{text:cFx[k]});
     inp.oninput=()=>{ cFx[k]=+inp.value; val.textContent=inp.value; syncFx(null); fxLater(); };
-    inp.ondblclick=()=>{ cFx[k]=0; inp.value=0; val.textContent=0; fxLater(); };
-    sl.append(el('label',{class:'fxr'},el('span',{},label,val),inp));
+    inp.ondblclick=()=>{ cFx[k]=FX0[k]; inp.value=FX0[k]; val.textContent=FX0[k]; syncFx(null); fxLater(); };
+    sl.append(el('label',{class:'fxr'},el('span',{},el('span',{},label,(k==='sdH'||k==='hiH')?el('em',{class:'sw','data-k':k}):null),val),inp));
   });
   const dots=$('#fxDots'); dots.replaceChildren();
   FX_HUES.forEach(([k,label,,col])=>{
@@ -1406,6 +1457,7 @@ function syncHue(){
 function syncFx(active){
   document.querySelectorAll('#fxPresets button').forEach(b=>b.classList.toggle('on',b.dataset.p===active));
   document.querySelectorAll('#fxSliders input').forEach(i=>{ i.value=cFx[i.dataset.k]; i.parentNode.querySelector('b').textContent=cFx[i.dataset.k]; });
+  document.querySelectorAll('#fxSliders .sw').forEach(e=>{ e.style.background=`rgb(${hsv(cFx[e.dataset.k]).map(Math.round)})`; });
   if(document.getElementById('fxDots').children.length) syncHue();
 }
 $('#fxReset').onclick=()=>{ cFx={...FX0}; syncFx('none'); paintPreview(); };
