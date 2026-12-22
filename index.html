@@ -1708,6 +1708,7 @@ function drawCrop(bmp,rot,cr,s){
   else if(rot===2){ x.translate(bmp.width,bmp.height); x.rotate(Math.PI); }
   else if(rot===3){ x.translate(0,bmp.width); x.rotate(-Math.PI/2); }
   x.drawImage(bmp,0,0);
+  x.setTransform(1,0,0,1,0,0);                     // important : sinon la réduction s'applique aussi à la signature, à la vignette et au voile
   return c;
 }
 async function prepare(file,sig,crop,fx,hq){
@@ -1720,7 +1721,7 @@ async function prepare(file,sig,crop,fx,hq){
     applyFx(c,fx);
     const x=c.getContext('2d');
     if(sig){                                    // signature en bas à droite, discrète
-      const w=Math.max(c.width,c.height*.6)*.15, h=w*sig.naturalHeight/sig.naturalWidth, m=Math.min(c.width,c.height)*.035;
+      const w=Math.max(c.width,c.height*.6)*.085, h=w*sig.naturalHeight/sig.naturalWidth, m=Math.min(c.width,c.height)*.035;
       x.save(); x.globalAlpha=.88; x.shadowColor='rgba(0,0,0,.5)'; x.shadowBlur=Math.max(2,w*.02); x.shadowOffsetY=Math.max(1,w*.006);
       x.drawImage(sig,c.width-w-m,c.height-h-m,w,h); x.restore();
     }
