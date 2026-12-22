@@ -308,6 +308,11 @@ textarea.field{resize:vertical;min-height:84px}
   .card{padding:22px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (min-width:861px){
+  .lb.wide[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .lb.wide .panel{border-left:0;border-top:1px solid var(--line);max-height:36dvh;padding:20px 32px 22px}
+  .lb.wide .panel .x{top:12px}
+}
 /* Vrai plein écran : plus rien d'autre que la photo */
 .fsb{position:absolute;z-index:5;top:12px;left:12px;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;font-size:1.2rem;line-height:1;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
 .fsb:hover{background:rgba(255,255,255,.15)}
@@ -848,7 +853,7 @@ function openLb(i){
   if(!vis.length) return;
   cur=(i+vis.length)%vis.length;
   const p=vis[cur];
-  const media=$('#lbMedia'); media.replaceChildren(); zInit(null,media);
+  const media=$('#lbMedia'); media.replaceChildren(); zInit(null,media); lb.classList.remove('wide');
   if(p.type==='audio'){
     media.append(el('div',{class:'m aud'},tapeArt(p,true),el('audio',{controls:'',preload:'metadata',src:p.src})));
   }else if(p.type==='video'){
@@ -859,6 +864,8 @@ function openLb(i){
     media.append(el('div',{class:'m'},src?el('iframe',{src,allow:'autoplay; fullscreen; picture-in-picture',allowfullscreen:'',referrerpolicy:'strict-origin-when-cross-origin',title:p.title||'Vidéo'}):null));
   }else{
     const img=el('img',{alt:p.title||'Photo',draggable:'false'}); img.src=thumbOf(p)||LU(p.src); media.append(img); zInit(img,media);
+    const wd=()=>{ if(vis[cur]===p && img.naturalWidth && img.naturalWidth/img.naturalHeight>=1.9) lb.classList.add('wide'); };   // panoramique : infos sous la photo
+    img.addEventListener('load',wd); if(img.complete) wd();
     if(p.thumb){ const full=new Image(); full.onload=()=>{ if(vis[cur]===p) img.src=LU(p.src); }; full.src=LU(p.src); }
   }
   $('#lbTitle').textContent=p.title||'';
